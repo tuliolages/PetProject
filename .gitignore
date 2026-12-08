@@ -1,0 +1,5 @@
+node_modules/
+.env
+.env.*
+# spike: credenciais locais geradas e resultados de execução
+spike/**/.spike-state.json

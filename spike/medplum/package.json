@@ -1,0 +1,13 @@
+{
+  "name": "petproject-spike-medplum",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "spike": "node --experimental-strip-types src/run.ts"
+  },
+  "dependencies": {
+    "@medplum/core": "5.2.17",
+    "@medplum/fhirtypes": "5.2.17",
+    "kill-the-clipboard": "1.1.0"
+  }
+}

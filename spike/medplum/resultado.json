@@ -1,0 +1,69 @@
+{
+  "data": "2026-11-19T02:53:23.524Z",
+  "medplum": "5.2.17",
+  "resultados": [
+    {
+      "id": "1",
+      "nome": "Patient animal (extensão patient-animal)",
+      "ok": true,
+      "nota": "extensão aceita e persistida; validação de PERFIL próprio fica para quando o IG (FSH/SUSHI) existir",
+      "parcial": false
+    },
+    {
+      "id": "2",
+      "nome": "Tutor (RelatedPerson) com login e autoria",
+      "ok": true,
+      "nota": "perfil=RelatedPerson; meta.author preenchido pelo servidor = true",
+      "parcial": false
+    },
+    {
+      "id": "2b",
+      "nome": "Tutor isolado e sem \"fonte primária\"",
+      "ok": true,
+      "nota": "ler pet de outro tutor → not-found: Not found; vacina com primarySource=true → forbidden: Forbidden",
+      "parcial": false
+    },
+    {
+      "id": "4",
+      "nome": "Imutabilidade por autoria (servidor)",
+      "ok": true,
+      "nota": "tutor edita reg. do vet → forbidden: Forbidden; tutor apaga reg. do vet → forbidden: Forbidden; tutor apaga o próprio (hard delete) → forbidden: Forbidden; vet reescreve reg. do tutor → forbidden: Forbidden",
+      "parcial": false
+    },
+    {
+      "id": "3",
+      "nome": "Acesso do vet por pet + revogação imediata",
+      "ok": true,
+      "nota": "lê pet consentido=true; lê outro pet=false; após revogar (mesmo token) → bloqueado em ~0s (forbidden: Forbidden)",
+      "parcial": false
+    },
+    {
+      "id": "5",
+      "nome": "Proveniência e auditoria",
+      "ok": true,
+      "nota": "meta.author automático=ok; _history=1 versão(ões); AuditEvents visíveis no projeto=0 (NÃO gerados por padrão: avaliar config do servidor ou Bot/Subscription); Provenance explícito ainda não testado",
+      "parcial": true
+    },
+    {
+      "id": "7",
+      "nome": "$everything com 300+ recursos (como vet)",
+      "ok": true,
+      "nota": "304 entradas em 23 ms (local)",
+      "parcial": false
+    },
+    {
+      "id": "8",
+      "nome": "SMART Health Link com bundle de pet",
+      "ok": true,
+      "nota": "recursos resolvidos=3 (Patient, Immunization); QR gerado=1 imagem(ns)",
+      "parcial": false
+    },
+    {
+      "id": "6",
+      "nome": "Self-hosting sem recurso exclusivo do hospedado",
+      "ok": true,
+      "nota": "tudo acima rodou em Docker local; Bots via vmcontext estão habilitados no compose mas ainda NÃO foram exercitados",
+      "parcial": true
+    }
+  ]
+}
