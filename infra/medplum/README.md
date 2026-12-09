@@ -17,32 +17,48 @@ O spike usa as mesmas portas. Rode um ambiente de cada vez (`docker compose down
 
 ```bash
 # 1. Importar a planilha: exporte como CSV (Arquivo → Fazer download → .csv)
-npm run importar -- ~/Downloads/pets.csv              # PRÉVIA: não grava nada
-npm run importar -- ~/Downloads/pets.csv --detalhes   # + prévia completa em .local/importacao-previa.json
-npm run importar -- ~/Downloads/pets.csv --aplicar    # grava (pode repetir: não duplica)
-#    opção: --especie cao   (padrão: gato)
+npm run import -- ~/Downloads/pets.csv              # PRÉVIA: não grava nada
+npm run import -- ~/Downloads/pets.csv --details    # + prévia completa em .local/importacao-previa.json
+npm run import -- ~/Downloads/pets.csv --apply      # grava (pode repetir: não duplica)
+#    opção: --species cao   (padrão: gato). As opções antigas em português (--aplicar, --detalhes, --especie) continuam valendo.
 
 # 2. Registrar pesagens (histórico de peso)
-npm run peso -- "Nome do pet" 4,3
-npm run peso -- "Nome do pet" 4,1 --data 2026-10-20
+npm run weight -- "Nome do pet" 4,3
+npm run weight -- "Nome do pet" 4,1 --date 2026-10-20
 
 # 3. Gerar o resumo em PDF para a consulta
-npm run resumo                    # todos os pets
-npm run resumo -- --pet "Nome"    # um pet
+npm run summary                    # todos os pets
+npm run summary -- --pet "Nome"    # um pet
 #    → .local/resumos/dev-resumo-<pet>-<data>.pdf
+
+# Outros
+npm run extra-weights -- ~/Downloads/pets.csv [--apply]   # pesos das colunas sem título depois do peso (pontual)
+npm run account -- --apply                                # troca e-mail/senha do tutor (ver src/account.ts)
 ```
 
 ## Perfis
 - **`dev`** (padrão): os **dados reais** dos seus pets.
-- **`teste`**: outro projeto no mesmo servidor, para dados **sintéticos**. Use `PERFIL=teste npm run ...` (ex.: `PERFIL=teste npm run importar -- ../../fixtures/planilha-exemplo.csv --aplicar`).
+- **`teste`**: outro projeto no mesmo servidor, para dados **sintéticos**. Use `PERFIL=teste npm run ...` (ou `PROFILE=teste`; ex.: `PERFIL=teste npm run import -- ../../fixtures/planilha-exemplo.csv --apply`).
 
 ## Onde ficam os dados
 - **Registros:** no Postgres do Docker (volume `petproject_medplum-postgres-data`). `docker compose down` mantém os dados. **`docker compose down -v` APAGA tudo.**
 - **`.local/`** (não versionado, permissão 600): credenciais geradas (admin e tutor por perfil), prévias de importação e PDFs.
 - Ainda **não há backup**. Antes de depender só disso, faça um dump: `docker compose exec postgres pg_dump -U medplum medplum > backup.sql` (guarde fora do repositório).
 
+## Acesso pelo celular (provisório, via Tailscale)
+Os PDFs de `.local/resumos/` ficam visíveis só para os aparelhos da sua rede Tailscale (nunca use `tailscale funnel`, que abre para a internet):
+```bash
+sudo tailscale set --operator=$USER   # uma vez
+sudo tailscale serve --bg --https=8443 --set-path /resumos "$PWD/.local/resumos"
+tailscale serve status                # deve dizer "(tailnet only)"
+```
+No celular, com o app Tailscale conectado: `https://<máquina>.<tailnet>.ts.net:8443/resumos/`. Usamos a porta 8443 porque, nesta máquina, outro contêiner Docker ocupa a 443. Para desfazer: `sudo tailscale serve reset`. O computador precisa estar ligado.
+
 ## Garantias (verificadas)
 - O tutor grava os registros clínicos com a própria conta. As políticas exigem a tag `owner-reported`, bloqueiam `primarySource=true` e não permitem apagar.
 - Importação e pesagem são **idempotentes**. A importação é **dry-run por padrão**.
 - A saída dos comandos mostra só números de linha, IDs e contagens, nunca valores das células.
-- `npm test`: testes do mapeamento da planilha com `fixtures/planilha-exemplo.csv`.
+- `npm test`: testes do mapeamento da planilha com `fixtures/planilha-exemplo.csv`, incluindo um teste que fixa as chaves de importação (se mudarem, uma reimportação duplicaria registros).
+
+## Código
+Código em inglês; textos de saída e do PDF em português. Strings que viram dado gravado (URIs de `SYS`, códigos do catálogo, nomes legados de campo e prefixos que entram nos hashes, como `'peso'` e `'planilha-peso-avulso'`) **não** podem ser traduzidas.

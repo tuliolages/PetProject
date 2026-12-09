@@ -1,103 +1,103 @@
 /**
- * Cadastro de tutor e pet no modelo do ADR 0003 (um RelatedPerson por pet + Person).
- * Roda com o cliente ADMIN: faz o papel do Bot "criar-pet" até ele existir.
- * Idempotente: pode rodar várias vezes sem duplicar nada e sem sobrescrever o que o tutor editou.
+ * Owner and pet registration in the ADR 0003 model (one RelatedPerson per pet + Person).
+ * Runs with the ADMIN client: plays the "create-pet" Bot role until the Bot exists.
+ * Idempotent: can run repeatedly without duplicating anything or overwriting owner edits.
  */
 import { createReference, getReferenceString, type MedplumClient } from '@medplum/core';
 import type { AccessPolicy, Patient, Person, ProjectMembership, Reference, RelatedPerson } from '@medplum/fhirtypes';
-import { lerEstado, salvarEstado, senhaAleatoria, type EstadoTutor } from './cliente.ts';
+import { randomPassword, readState, saveState, type OwnerState } from './client.ts';
 import { SYS } from './config.ts';
-import { NOME_BASE, NOME_TUTOR } from './politicas.ts';
+import { BASE_POLICY_NAME, OWNER_POLICY_NAME } from './policies.ts';
 
-async function politica(m: MedplumClient, nome: string): Promise<Reference<AccessPolicy>> {
-  const p = await m.searchOne('AccessPolicy', { name: nome });
-  if (!p) throw new Error(`AccessPolicy ${nome} não encontrada: rode "npm run setup" antes.`);
+async function policyRef(m: MedplumClient, name: string): Promise<Reference<AccessPolicy>> {
+  const p = await m.searchOne('AccessPolicy', { name });
+  if (!p) throw new Error(`AccessPolicy ${name} não encontrada: rode "npm run setup" antes.`);
   return createReference(p);
 }
 
-/** Person do tutor principal + credenciais locais. O membership só nasce com o primeiro pet (precisa de um RelatedPerson). */
-export async function garantirTutor(m: MedplumClient): Promise<EstadoTutor> {
+/** Main owner's Person + local credentials. The membership is only created with the first pet (it needs a RelatedPerson). */
+export async function ensureOwner(m: MedplumClient): Promise<OwnerState> {
   const person = await m.createResourceIfNoneExist<Person>(
     {
       resourceType: 'Person',
-      identifier: [{ system: SYS.tutorKey, value: 'principal' }],
+      identifier: [{ system: SYS.ownerKey, value: 'principal' }],
       name: [{ text: 'Tutor principal' }],
       active: true,
     },
-    `identifier=${SYS.tutorKey}|principal`
+    `identifier=${SYS.ownerKey}|principal`
   );
-  const atual = lerEstado<EstadoTutor>('tutor');
-  if (atual?.personId === person.id) return atual;
-  const novo: EstadoTutor = { email: `tutor-${Date.now()}@petproject.local`, password: senhaAleatoria(), personId: person.id as string };
-  salvarEstado('tutor', novo);
-  return novo;
+  const current = readState<OwnerState>('tutor');
+  if (current?.personId === person.id) return current;
+  const created: OwnerState = { email: `tutor-${Date.now()}@petproject.local`, password: randomPassword(), personId: person.id as string };
+  saveState('tutor', created);
+  return created;
 }
 
-export type PetGarantido = { patient: Patient; tutela: RelatedPerson; novo: boolean };
+export type EnsuredPet = { patient: Patient; guardianship: RelatedPerson; created: boolean };
 
-export async function garantirPet(
+export async function ensurePet(
   m: MedplumClient,
   projectId: string,
-  estado: EstadoTutor,
-  chave: string,
-  dados: Patient
-): Promise<PetGarantido> {
-  const antes = await m.searchOne('Patient', { identifier: `${SYS.petKey}|${chave}` });
+  state: OwnerState,
+  petKey: string,
+  data: Patient
+): Promise<EnsuredPet> {
+  const existing = await m.searchOne('Patient', { identifier: `${SYS.petKey}|${petKey}` });
   const patient =
-    antes ??
+    existing ??
     (await m.createResourceIfNoneExist<Patient>(
-      { ...dados, identifier: [{ system: SYS.petKey, value: chave }, ...(dados.identifier ?? [])] },
-      `identifier=${SYS.petKey}|${chave}`
+      { ...data, identifier: [{ system: SYS.petKey, value: petKey }, ...(data.identifier ?? [])] },
+      `identifier=${SYS.petKey}|${petKey}`
     ));
 
-  // 1 RelatedPerson por (tutor, pet)
-  const idTutela = `${estado.personId}.${patient.id}`;
-  const tutela = await m.createResourceIfNoneExist<RelatedPerson>(
+  // one RelatedPerson per (owner, pet)
+  const guardianshipId = `${state.personId}.${patient.id}`;
+  const guardianship = await m.createResourceIfNoneExist<RelatedPerson>(
     {
       resourceType: 'RelatedPerson',
-      identifier: [{ system: SYS.tutela, value: idTutela }],
+      identifier: [{ system: SYS.guardianship, value: guardianshipId }],
       active: true,
       patient: createReference(patient),
-      relationship: [{ coding: [{ system: SYS.papelTutela, code: 'tutor', display: 'Tutor(a)' }], text: 'Tutor(a)' }],
+      relationship: [{ coding: [{ system: SYS.guardianshipRole, code: 'tutor', display: 'Tutor(a)' }], text: 'Tutor(a)' }],
       name: [{ text: 'Tutor principal' }],
       period: { start: new Date().toISOString().slice(0, 10) },
     },
-    `identifier=${SYS.tutela}|${idTutela}`
+    `identifier=${SYS.guardianship}|${guardianshipId}`
   );
 
-  // Person.link → todos os vínculos do tutor
-  const person = await m.readResource('Person', estado.personId);
-  const ref = getReferenceString(tutela);
+  // Person.link → all of the owner's guardianship links
+  const person = await m.readResource('Person', state.personId);
+  const ref = getReferenceString(guardianship);
   if (!person.link?.some((l) => l.target.reference === ref)) {
-    await m.updateResource<Person>({ ...person, link: [...(person.link ?? []), { target: createReference(tutela) }] });
+    await m.updateResource<Person>({ ...person, link: [...(person.link ?? []), { target: createReference(guardianship) }] });
   }
 
-  // acesso: política-base SEMPRE + uma entrada %pet por pet
-  const base = { policy: await politica(m, NOME_BASE) };
-  const doPet = { policy: await politica(m, NOME_TUTOR), parameter: [{ name: 'pet', valueReference: createReference(patient) }] };
-  if (!estado.membershipId) {
-    const mem = (await m.post(`admin/projects/${projectId}/invite`, {
+  // access: base policy ALWAYS + one %pet entry per pet
+  const base = { policy: await policyRef(m, BASE_POLICY_NAME) };
+  const forPet = { policy: await policyRef(m, OWNER_POLICY_NAME), parameter: [{ name: 'pet', valueReference: createReference(patient) }] };
+  if (!state.membershipId) {
+    const membership = (await m.post(`admin/projects/${projectId}/invite`, {
       resourceType: 'RelatedPerson',
       firstName: 'Tutor',
       lastName: 'Principal',
-      email: estado.email,
-      password: estado.password,
+      email: state.email,
+      password: state.password,
       sendEmail: false,
-      membership: { profile: createReference(tutela), access: [base, doPet] },
+      membership: { profile: createReference(guardianship), access: [base, forPet] },
     })) as ProjectMembership;
-    estado.membershipId = mem.id;
-    salvarEstado('tutor', estado);
+    state.membershipId = membership.id;
+    saveState('tutor', state);
   } else {
-    const mem = await m.readResource('ProjectMembership', estado.membershipId);
-    const access = mem.access ?? [];
-    const temBase = access.some((a) => a.policy?.reference === base.policy.reference);
-    const temPet = access.some((a) => a.parameter?.some((p) => p.valueReference?.reference === getReferenceString(patient)));
-    if (!temBase || !temPet) {
+    const membership = await m.readResource('ProjectMembership', state.membershipId);
+    const access = membership.access ?? [];
+    const hasBase = access.some((a) => a.policy?.reference === base.policy.reference);
+    const hasPet = access.some((a) => a.parameter?.some((p) => p.valueReference?.reference === getReferenceString(patient)));
+    if (!hasBase || !hasPet) {
       await m.updateResource<ProjectMembership>({
-        ...mem,
-        access: [...(temBase ? [] : [base]), ...access, ...(temPet ? [] : [doPet])],
+        ...membership,
+        access: [...(hasBase ? [] : [base]), ...access, ...(hasPet ? [] : [forPet])],
       });
     }
   }
-  return { patient, tutela, novo: !antes };
+  return { patient, guardianship, created: !existing };
 }

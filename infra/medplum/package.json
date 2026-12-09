@@ -4,10 +4,11 @@
   "type": "module",
   "scripts": {
     "setup": "node --experimental-strip-types src/setup.ts",
-    "importar": "node --experimental-strip-types src/importar-planilha.ts",
-    "peso": "node --experimental-strip-types src/peso.ts",
-    "pesos-avulsos": "node --experimental-strip-types src/pesos-avulsos.ts",
-    "resumo": "node --experimental-strip-types src/resumo.ts",
+    "import": "node --experimental-strip-types src/import-spreadsheet.ts",
+    "weight": "node --experimental-strip-types src/weight.ts",
+    "extra-weights": "node --experimental-strip-types src/extra-weights.ts",
+    "account": "node --experimental-strip-types src/account.ts",
+    "summary": "node --experimental-strip-types src/summary.ts",
     "test": "node --experimental-strip-types --test src/*.test.ts"
   },
   "dependencies": {

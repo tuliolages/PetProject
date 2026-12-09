@@ -1,0 +1,15 @@
+# systemd user service for the owner app (build + preview server on 127.0.0.1:5180).
+# Install:   ln -sf "$PWD/deploy/petproject-tutor.service" ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now petproject-tutor
+# Remove:    systemctl --user disable --now petproject-tutor && rm ~/.config/systemd/user/petproject-tutor.service
+[Unit]
+Description=PetProject owner app (PWA)
+
+[Service]
+WorkingDirectory=%h/Repositories/PetProject/apps/tutor
+Environment=PATH=%h/.nvm/versions/node/v24.12.0/bin:/usr/bin:/bin
+ExecStart=%h/.nvm/versions/node/v24.12.0/bin/npm run serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
