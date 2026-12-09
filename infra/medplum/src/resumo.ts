@@ -152,7 +152,7 @@ function montar(pet: Patient, recursos: Resource[]): object {
       ...(temPlanilha
         ? [{
             text: 'Itens "Tutor (planilha)" vieram da planilha do tutor: ela guarda só a dose/aplicação mais recente, sem produto, lote ou laudo. ' +
-              'Pesos marcados com * têm a data da importação, não a da pesagem.',
+              'Pesos marcados com * vieram da planilha, que não guarda a data da pesagem: a data é aproximada.',
             style: 'nota',
             margin: [0, 0, 0, 8],
           }]

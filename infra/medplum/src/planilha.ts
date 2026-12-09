@@ -75,12 +75,32 @@ export function lerData(bruto: string | undefined): string | undefined | 'invali
   if ((m = s.match(/^(\d{4})-(\d{1,2})$/))) return ok(+m[1], +m[2]);
   if ((m = s.match(/^(\d{1,2})\/(\d{4})$/))) return ok(+m[2], +m[1]);
   if ((m = s.match(/^(\d{4})$/))) return ok(+m[1]);
+  // Formato do Google Sheets em pt-BR: "out./2021", "5/out./2021", "15 de outubro de 2021"
+  const t = normalizar(s).replace(/\s+de\s+/g, '/').replace(/\s+/g, '/');
+  if ((m = t.match(/^(?:(\d{1,2})\/)?([a-z]+)\.?\/(\d{4})$/))) {
+    const mes = mesPorNome(m[2]);
+    if (!mes) return 'invalida';
+    return m[1] ? ok(+m[3], mes, +m[1]) : ok(+m[3], mes);
+  }
   return 'invalida';
+}
+
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const MESES_EN = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function mesPorNome(nome: string): number | undefined {
+  const p = nome.slice(0, 3);
+  const i = MESES.indexOf(p) >= 0 ? MESES.indexOf(p) : MESES_EN.indexOf(p);
+  return i >= 0 ? i + 1 : undefined;
+}
+
+/** Texto entre parênteses depois do resultado, ex.: "Positivo (traço leve)" → "traço leve". */
+export function qualificadorResultado(bruto: string | undefined): string | undefined {
+  return (bruto ?? '').match(/\(([^)]+)\)\s*$/)?.[1]?.trim() || undefined;
 }
 
 /** FIV/FeLV: booleano (verdadeiro = positivo) ou texto. */
 export function lerResultado(bruto: string | undefined): 'positivo' | 'negativo' | undefined | 'invalido' {
-  const s = normalizar(bruto ?? '');
+  const s = normalizar((bruto ?? '').replace(/\([^)]*\)\s*$/, ''));
   if (!s) return undefined;
   if (['true', 'verdadeiro', 'sim', 's', '1', 'x', 'positivo', 'pos', '+'].includes(s)) return 'positivo';
   if (['false', 'falso', 'nao', 'n', '0', 'negativo', 'neg', '-'].includes(s)) return 'negativo';
@@ -244,6 +264,7 @@ export function mapearLinha(
     for (const [campo, code] of [['fiv', 'teste-fiv'], ['felv', 'teste-felv']] as const) {
       const r = resultados[campo];
       if (!r) continue;
+      const qualificador = qualificadorResultado(v(campo));
       const id = ident(campo, `${datas.dataTesteFivFelv ?? 'sem-data'}|${r}`);
       out.push({
         chave: id.chave,
@@ -256,9 +277,9 @@ export function mapearLinha(
           code: conceito(code),
           subject: petRef,
           ...(datas.dataTesteFivFelv ? { effectiveDateTime: datas.dataTesteFivFelv } : {}),
-          valueCodeableConcept: RESULTADO[r],
+          valueCodeableConcept: qualificador ? { ...RESULTADO[r], text: `${RESULTADO[r].text} (${qualificador})` } : RESULTADO[r],
           performer: [tutela],
-          note: [{ text: 'Resultado informado pelo tutor (planilha); laudo não anexado.' }],
+          note: [{ text: 'Resultado informado pelo tutor (planilha); laudo não anexado.' + (qualificador ? ` Observação do tutor: ${qualificador}.` : '') }],
         } as Observation,
       });
     }

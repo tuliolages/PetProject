@@ -6,6 +6,7 @@
     "setup": "node --experimental-strip-types src/setup.ts",
     "importar": "node --experimental-strip-types src/importar-planilha.ts",
     "peso": "node --experimental-strip-types src/peso.ts",
+    "pesos-avulsos": "node --experimental-strip-types src/pesos-avulsos.ts",
     "resumo": "node --experimental-strip-types src/resumo.ts",
     "test": "node --experimental-strip-types --test src/*.test.ts"
   },

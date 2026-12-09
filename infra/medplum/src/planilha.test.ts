@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import Papa from 'papaparse';
-import { lerData, lerNumero, lerResultado, mapearColunas, mapearLinha, type LinhaMapeada } from './planilha.ts';
+import { lerData, lerNumero, lerResultado, qualificadorResultado, mapearColunas, mapearLinha, type LinhaMapeada } from './planilha.ts';
 
 const ref = (r: string) => ({ reference: r });
 
@@ -22,6 +22,21 @@ test('datas em formatos comuns', () => {
   assert.equal(lerData(''), undefined);
   assert.equal(lerData('sim'), 'invalida');
   assert.equal(lerData('31/13/2026'), 'invalida');
+});
+
+test('datas no formato do Google Sheets em pt-BR', () => {
+  assert.equal(lerData('out./2021'), '2021-10');
+  assert.equal(lerData('Fev./2020'), '2020-02');
+  assert.equal(lerData('5/mai./2019'), '2019-05-05');
+  assert.equal(lerData('15/set./2022'), '2022-09-15');
+  assert.equal(lerData('15 de setembro de 2022'), '2022-09-15');
+  assert.equal(lerData('foo./2021'), 'invalida');
+});
+
+test('resultado com observação entre parênteses', () => {
+  assert.equal(lerResultado('Positivo (traço leve)'), 'positivo');
+  assert.equal(qualificadorResultado('Positivo (traço leve)'), 'traço leve');
+  assert.equal(qualificadorResultado('Negativo'), undefined);
 });
 
 test('resultados booleanos e textuais', () => {
