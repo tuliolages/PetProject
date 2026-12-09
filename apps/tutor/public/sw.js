@@ -2,7 +2,8 @@
 // Lookups use ignoreVary: the preview server sends "Vary: Origin" and module scripts carry an Origin header.
 // It NEVER caches API responses (/fhir, /auth, /oauth2): pet data and tokens stay out of the cache.
 // Offline pet data is kept by the app itself (localStorage snapshot, wiped on sign-out).
-const CACHE = 'pets-app-v4';
+// One cache per build: main.tsx registers /sw.js?v=<build id>.
+const CACHE = `pets-app-${new URL(self.location.href).searchParams.get('v') ?? 'dev'}`;
 const API_PREFIXES = ['/fhir', '/auth', '/oauth2'];
 const STATIC = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 

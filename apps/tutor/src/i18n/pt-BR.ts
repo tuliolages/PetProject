@@ -9,6 +9,7 @@ export const ptBR = {
     back: '‹ Pets',
     backLabel: 'Voltar',
     signOut: 'Sair',
+    version: (id: string) => `versão ${id.slice(6, 8)}/${id.slice(4, 6)} ${id.slice(8, 10)}:${id.slice(10, 12)}`,
   },
   signIn: {
     title: 'Meus pets',

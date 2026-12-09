@@ -121,3 +121,5 @@ abbr { text-decoration: none; cursor: help; }
   position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
   background: none; border: 0; color: var(--muted); padding: 8px; min-width: 40px; min-height: 40px; display: grid; place-items: center; cursor: pointer;
 }
+
+.version { display: block; text-align: center; font-size: .7rem; color: var(--muted); padding: 8px 0 16px; }

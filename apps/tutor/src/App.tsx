@@ -50,6 +50,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
       </header>
       <OfflineBanner />
       <main>{petId ? <PetRecord id={petId} /> : <PetList />}</main>
+      <footer className="version">{t.app.version(__BUILD_ID__)}</footer>
     </>
   );
 }

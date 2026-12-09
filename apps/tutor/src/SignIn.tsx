@@ -74,6 +74,7 @@ export function SignIn() {
       </label>
       <button className="button block" disabled={submitting}>{submitting ? t.signIn.submitting : t.signIn.submit}</button>
       {error && <p className="error">{error}</p>}
+      <small className="version">{t.app.version(__BUILD_ID__)}</small>
     </form>
   );
 }

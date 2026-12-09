@@ -17,5 +17,14 @@ createRoot(document.getElementById('root')!).render(
 );
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  // The build id in the URL makes every build a new service worker, replacing the old cache.
+  navigator.serviceWorker
+    .register(`/sw.js?v=${__BUILD_ID__}`, { updateViaCache: 'none' })
+    .then((reg) => reg.update())
+    .catch(() => undefined);
+  // When a newer worker takes control, reload once so the page matches it.
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; window.location.reload(); }
+  });
 }
