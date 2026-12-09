@@ -2,7 +2,7 @@ import type { Immunization, Observation, Patient } from '@medplum/fhirtypes';
 import { useMemo, useState } from 'react';
 import { Avatar } from './Avatar';
 import { useData } from './data';
-import { age, animalInfo, effectiveDate, formatKg, formatShortDate, normalize, petName, sexLabel, weightKg } from './fhir';
+import { age, animalInfo, formatKg, formatShortDate, normalize, petName, sexLabel, weighInDate, weightKg } from './fhir';
 import { t } from './i18n';
 
 type Row = { pet: Patient; weight?: Observation; lastVaccine?: string };
@@ -78,7 +78,7 @@ export function PetList() {
                 {weight && (
                   <span className="list-weight">
                     {formatKg(weightKg(weight))}
-                    <small>{formatShortDate(effectiveDate(weight))}</small>
+                    <small>{formatShortDate(weighInDate(weight))}</small>
                   </span>
                 )}
               </a>

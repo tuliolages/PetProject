@@ -8,6 +8,7 @@
     "weight": "node --experimental-strip-types src/weight.ts",
     "extra-weights": "node --experimental-strip-types src/extra-weights.ts",
     "account": "node --experimental-strip-types src/account.ts",
+    "migrate-timestamps": "node --experimental-strip-types src/migrate-timestamps.ts",
     "summary": "node --experimental-strip-types src/summary.ts",
     "test": "node --experimental-strip-types --test src/*.test.ts"
   },

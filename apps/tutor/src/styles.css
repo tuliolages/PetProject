@@ -94,7 +94,6 @@ label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
 .badge { font-size: .72rem; padding: 3px 8px; border-radius: 999px; white-space: nowrap; font-weight: 600; }
 .badge.vet { background: #e3f3ea; color: var(--ok); }
 .badge.owner { background: var(--primary-soft); color: var(--primary); }
-.badge.spreadsheet { background: #f3ede3; color: #8a5a1a; }
 .badge.unknown { background: #eee; color: #555; }
 
 .chart { width: 100%; height: auto; display: block; margin: 4px 0 8px; }
@@ -103,8 +102,7 @@ label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
 .chart .line { fill: none; stroke: var(--primary); stroke-width: 2; }
 .chart .dot { fill: var(--primary); }
 
-.weight-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; margin-top: 8px; }
-@media (max-width: 380px) { .weight-form { grid-template-columns: 1fr 1fr; } .weight-form .button { grid-column: span 2; } }
+.weight-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; margin-top: 8px; }
 
 .legend { font-size: .8rem; color: var(--muted); text-align: center; }
 abbr { text-decoration: none; cursor: help; }

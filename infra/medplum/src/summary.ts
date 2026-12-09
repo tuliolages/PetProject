@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { parseArgs } from 'node:util';
 import { admin, describeError, owner, PROFILE } from './client.ts';
 import { LOCAL_DIR, PATIENT_ANIMAL, SYS } from './config.ts';
+import { formatDateBR, precisionOf, todaySaoPaulo, type Precision } from './dates.ts';
 import { findPet, myPets, petName } from './owner-pets.ts';
 
 const require = createRequire(import.meta.url);
@@ -34,11 +35,8 @@ const printer = new PdfPrinter({
 const { values } = parseArgs({ options: { pet: { type: 'string' } } });
 
 // ---------- formatting ----------
-const formatDate = (d?: string): string => {
-  if (!d) return '—';
-  const [y, m, day] = d.slice(0, 10).split('-');
-  return day ? `${day}/${m}/${y}` : m ? `${m}/${y}` : y;
-};
+/** Respects the stored precision (year → AAAA, month → MM/AAAA, day/exact → DD/MM/AAAA); time is never shown. */
+const formatDate = (d?: string, precision?: Precision): string => formatDateBR(d, precision);
 const formatKg = (n?: number): string => (n === undefined ? '—' : `${n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} kg`);
 
 type Origin = 'vet' | 'spreadsheet' | 'owner' | 'unknown';
@@ -113,7 +111,7 @@ function buildDocument(pet: Patient, resources: Resource[]): object {
   }
   const vaccineRows = [...vaccines.values()].map((doses) => {
     const sorted = [...doses].sort((a, b) => (b.occurrenceDateTime ?? '').localeCompare(a.occurrenceDateTime ?? ''));
-    return [sorted[0].vaccineCode?.text ?? '—', formatDate(sorted[0].occurrenceDateTime), String(doses.length), [...new Set(doses.map(originLabel))].join(', ')];
+    return [sorted[0].vaccineCode?.text ?? '—', formatDate(sorted[0].occurrenceDateTime, precisionOf(sorted[0], 'occurrenceDateTime')), String(doses.length), [...new Set(doses.map(originLabel))].join(', ')];
   });
 
   const meds = ofType<MedicationStatement>('MedicationStatement');
@@ -127,8 +125,9 @@ function buildDocument(pet: Patient, resources: Resource[]): object {
   const obs = ofType<Observation>('Observation');
   const weights = obs
     .filter((o) => o.code?.coding?.some((c) => c.code === '29463-7') && o.valueQuantity?.value !== undefined && o.effectiveDateTime)
-    .map((o) => ({ date: o.effectiveDateTime!.slice(0, 10), kg: o.valueQuantity!.value!, o }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+    // Full timestamp: the chart's X axis uses the exact time even though only the date is printed.
+    .map((o) => ({ date: o.effectiveDateTime!, kg: o.valueQuantity!.value!, o, precision: precisionOf(o, 'effectiveDateTime') }))
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
   const tests = obs.filter((o) => o.category?.some((c) => c.coding?.some((x) => x.code === 'laboratory')));
   const allergies = ofType<AllergyIntolerance>('AllergyIntolerance');
   const conditions = ofType<Condition>('Condition');
@@ -154,7 +153,7 @@ function buildDocument(pet: Patient, resources: Resource[]): object {
     }),
     content: [
       { text: `Resumo de saúde · ${petName(pet)}`, style: 'title' },
-      { text: `Gerado em ${formatDate(new Date().toISOString())}`, style: 'note', margin: [0, 2, 0, hasSpreadsheet ? 2 : 8] },
+      { text: `Gerado em ${formatDate(todaySaoPaulo())}`, style: 'note', margin: [0, 2, 0, hasSpreadsheet ? 2 : 8] },
       ...(hasSpreadsheet
         ? [{
             text: 'Itens "Tutor (planilha)" vieram da planilha do tutor: ela guarda só a dose/aplicação mais recente, sem produto, lote ou laudo. ' +
@@ -186,22 +185,22 @@ function buildDocument(pet: Patient, resources: Resource[]): object {
 
       section('Antiparasitários'),
       latestMeds.size
-        ? table(['Tipo', 'Última aplicação', 'Origem'], [...latestMeds.values()].map((s) => [s.medicationCodeableConcept?.text ?? '—', formatDate(s.effectiveDateTime), originLabel(s)]), ['*', 90, 90])
+        ? table(['Tipo', 'Última aplicação', 'Origem'], [...latestMeds.values()].map((s) => [s.medicationCodeableConcept?.text ?? '—', formatDate(s.effectiveDateTime, precisionOf(s, 'effectiveDateTime')), originLabel(s)]), ['*', 90, 90])
         : empty('Nenhum antiparasitário registrado.'),
 
       section('Testes'),
       tests.length
-        ? table(['Teste', 'Resultado', 'Data', 'Origem'], tests.map((o) => [o.code?.text ?? '—', o.valueCodeableConcept?.text ?? '—', formatDate(o.effectiveDateTime), originLabel(o)]), ['*', 80, 80, 90])
+        ? table(['Teste', 'Resultado', 'Data', 'Origem'], tests.map((o) => [o.code?.text ?? '—', o.valueCodeableConcept?.text ?? '—', formatDate(o.effectiveDateTime, precisionOf(o, 'effectiveDateTime')), originLabel(o)]), ['*', 80, 80, 90])
         : empty('Nenhum teste registrado.'),
 
       section('Peso'),
       latestWeight
-        ? { text: [{ text: 'Último: ', bold: true }, `${formatKg(latestWeight.kg)} em ${formatDate(latestWeight.date)}${approx(latestWeight.o)} · ${weights.length} pesagem(ns) registrada(s)`], margin: [0, 0, 0, 4] }
+        ? { text: [{ text: 'Último: ', bold: true }, `${formatKg(latestWeight.kg)} em ${formatDate(latestWeight.date, latestWeight.precision)}${approx(latestWeight.o)} · ${weights.length} pesagem(ns) registrada(s)`], margin: [0, 0, 0, 4] }
         : empty('Nenhuma pesagem registrada.'),
       ...(weights.length >= 2 ? [{ svg: weightChart(weights), width: 480, margin: [0, 0, 0, 4] }] : []),
       ...(weights.length
         ? [table(['Data', 'Peso', 'Origem'], weights.slice(-8).reverse().map((p) => [
-            `${formatDate(p.date)}${approx(p.o)}`,
+            `${formatDate(p.date, p.precision)}${approx(p.o)}`,
             formatKg(p.kg),
             originLabel(p.o),
           ]), [90, 80, '*'])]

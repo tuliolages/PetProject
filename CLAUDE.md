@@ -18,6 +18,7 @@ Prontuário veterinário + ficha do pet, open source, construído sobre FHIR R4.
 - Documentação em **português**. **Código em inglês** (nomes, comentários, arquivos). Textos de interface via i18n (`apps/tutor/src/i18n/`, começando por `pt-BR`). Strings que viram dado gravado (URIs, códigos, partes de hash) ficam como estão, mesmo em português. Marcar com **[verificar]** o que não foi confirmado em fonte primária.
 - Decisões novas viram ADR em `docs/adr/` (status: Proposto → Aceito).
 - Só **dados sintéticos** em `fixtures/` e nos scripts. Logs mostram só IDs e resultados, nunca conteúdo clínico nem dados do tutor.
+- **Datas = timestamp completo** (`AAAA-MM-DDTHH:mm:ss-03:00`), mesmo quando partes são desconhecidas: mês/dia faltando → 01, hora → 12:00, e a extensão `date-precision` (`year`/`month`/`day`) no elemento (`_effectiveDateTime`). Sem extensão = exato. Exceção: `Patient.birthDate` é `date` pela spec e continua parcial. Ver `infra/medplum/src/dates.ts`.
 - Remoção de dado clínico = `status: entered-in-error` (reversível), nunca hard delete. Scripts de migração e importação têm **dry-run** e são idempotentes.
 - Links externos: conferir o domínio. Buscas às vezes retornam espelhos de terceiros (ex.: `*.cloudns.ch`) no lugar de `github.com`.
 

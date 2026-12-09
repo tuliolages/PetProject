@@ -18,6 +18,7 @@ import Papa from 'papaparse';
 import { admin, describeError, owner, saveState } from './client.ts';
 import { SPECIES } from './catalog.ts';
 import { LOCAL_DIR, SYS } from './config.ts';
+import { todaySaoPaulo } from './dates.ts';
 import { ensureOwner, ensurePet } from './pets.ts';
 import { mapColumns, mapRow, type MappedRow } from './spreadsheet.ts';
 
@@ -55,7 +56,7 @@ async function main(): Promise<void> {
   const fileHash = createHash('sha256').update(content).digest('hex');
   const csv = Papa.parse<Record<string, string>>(content, { header: true, skipEmptyLines: 'greedy' });
   const map = mapColumns(csv.meta.fields ?? []);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todaySaoPaulo();
 
   console.log(`${apply ? 'IMPORTAÇÃO' : 'PRÉVIA (dry-run, nada será gravado)'}: ${csv.data.length} linha(s), espécie padrão: ${species}`);
   console.log(`colunas reconhecidas: ${Object.keys(map.columns).length}${map.ignored.length ? ` | ignoradas: ${map.ignored.map((c) => `"${c}"`).join(', ')}` : ''}`);

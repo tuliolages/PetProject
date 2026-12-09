@@ -23,8 +23,9 @@ npm run import -- ~/Downloads/pets.csv --apply      # grava (pode repetir: não 
 #    opção: --species cao   (padrão: gato). As opções antigas em português (--aplicar, --detalhes, --especie) continuam valendo.
 
 # 2. Registrar pesagens (histórico de peso)
-npm run weight -- "Nome do pet" 4,3
-npm run weight -- "Nome do pet" 4,1 --date 2026-10-20
+npm run weight -- "Nome do pet" 4,3                          # agora (data e hora exatas)
+npm run weight -- "Nome do pet" 4,1 --date 2026-10-20        # só o dia (gravado às 12:00, precisão "dia")
+npm run weight -- "Nome do pet" 4,1 --date 2026-10-20T08:30  # dia e hora
 
 # 3. Gerar o resumo em PDF para a consulta
 npm run summary                    # todos os pets
@@ -34,6 +35,7 @@ npm run summary -- --pet "Nome"    # um pet
 # Outros
 npm run extra-weights -- ~/Downloads/pets.csv [--apply]   # pesos das colunas sem título depois do peso (pontual)
 npm run account -- --apply                                # troca e-mail/senha do tutor (ver src/account.ts)
+npm run migrate-timestamps [-- --apply]                   # converte datas antigas (só dia/mês/ano) para timestamp + precisão
 ```
 
 ## Perfis
@@ -59,6 +61,9 @@ No celular, com o app Tailscale conectado: `https://<máquina>.<tailnet>.ts.net:
 - Importação e pesagem são **idempotentes**. A importação é **dry-run por padrão**.
 - A saída dos comandos mostra só números de linha, IDs e contagens, nunca valores das células.
 - `npm test`: testes do mapeamento da planilha com `fixtures/planilha-exemplo.csv`, incluindo um teste que fixa as chaves de importação (se mudarem, uma reimportação duplicaria registros).
+
+## Datas
+Toda data gravada é um timestamp completo (`2021-07-01T12:00:00-03:00`). Quando a origem só tem parte da data (a planilha costuma ter só mês/ano), o que falta é preenchido (dia/mês → 01, hora → 12:00) e o elemento ganha a extensão `date-precision` (`year`, `month` ou `day`). Sem a extensão, a data é exata. A exibição (PDF, app) respeita a precisão e nunca mostra a hora; o gráfico usa o timestamp. `Patient.birthDate` é exceção (tipo `date` do FHIR). Código em `src/dates.ts`.
 
 ## Código
 Código em inglês; textos de saída e do PDF em português. Strings que viram dado gravado (URIs de `SYS`, códigos do catálogo, nomes legados de campo e prefixos que entram nos hashes, como `'peso'` e `'planilha-peso-avulso'`) **não** podem ser traduzidas.

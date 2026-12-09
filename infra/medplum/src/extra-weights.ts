@@ -19,6 +19,7 @@ import Papa from 'papaparse';
 import { admin, describeError, owner } from './client.ts';
 import { SYS } from './config.ts';
 import { myGuardianship } from './owner-pets.ts';
+import { stamp, todaySaoPaulo } from './dates.ts';
 import { mapColumns, mapRow, parseNumber, recordKey, weightObservation } from './spreadsheet.ts';
 
 const { values, positionals } = parseArgs({
@@ -47,7 +48,7 @@ async function main(): Promise<void> {
   if (!weightColumn) throw new Error('Coluna de peso não encontrada.');
   // Columns after the weight column with an empty title (the parser renames duplicates to "_1", "_2"...).
   const extraColumns = fields.slice(fields.indexOf(weightColumn) + 1).filter((c) => c.trim() === '' || /^_\d+$/.test(c));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todaySaoPaulo();
 
   console.log(`${apply ? 'GRAVANDO' : 'PRÉVIA (dry-run, nada será gravado)'}: ${extraColumns.length} coluna(s) de pesos avulsos`);
   const { m, projectId } = await admin();
@@ -79,7 +80,7 @@ async function main(): Promise<void> {
     console.log(`  linha ${line}: Patient/${pet.id}: peso principal recua para ${mainDate}; ${kgs.length} pesagem(ns) avulsa(s) em ${dates.join(', ')}`);
     if (!apply) continue;
 
-    await o.updateResource<Observation>({ ...main, effectiveDateTime: mainDate, note: [{ text: NOTE }] });
+    await o.updateResource<Observation>({ ...main, ...stamp('effectiveDateTime', mainDate), note: [{ text: NOTE }] });
     const guardianship = await myGuardianship(o, pet);
     for (const [n, kg] of kgs.entries()) {
       await o.createResourceIfNoneExist<Observation>(

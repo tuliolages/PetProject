@@ -5,7 +5,8 @@
  * DATA COMPATIBILITY: import identifiers are hashes of `${petKey}|${legacy field name}|${value}`, and
  * the pet key is `${slug(name)}-${birthDate ?? 'sem-data'}`. The legacy (Portuguese) field names,
  * 'sem-data', and 'positivo'/'negativo' below are part of those hashes: never change them, or a
- * re-import would duplicate records that already exist.
+ * re-import would duplicate records that already exist. Hashes use the ORIGINAL partial date string
+ * (e.g. '2021-07'); the stored dateTime is the filled timestamp + precision extension (see dates.ts).
  */
 import type {
   Annotation,
@@ -23,6 +24,7 @@ import type {
 import { createHash } from 'node:crypto';
 import { concept, RESULT, SPECIES, type TestResult } from './catalog.ts';
 import { LOINC, PATIENT_ANIMAL, SYS, UCUM } from './config.ts';
+import { stamp } from './dates.ts';
 
 export type Field =
   | 'name' | 'birthDate' | 'ageYears' | 'ageMonths' | 'sex' | 'coat'
@@ -249,7 +251,7 @@ export function mapRow(
           status: 'completed',
           vaccineCode: concept(code),
           patient: petRef,
-          occurrenceDateTime: dates[field],
+          ...stamp('occurrenceDateTime', dates[field]!),
           primarySource: false,
           reportOrigin: {
             coding: [{ system: 'http://terminology.hl7.org/CodeSystem/immunization-origin', code: 'record', display: 'Written Record' }],
@@ -276,8 +278,8 @@ export function mapRow(
           status: 'completed',
           medicationCodeableConcept: concept(code, text),
           subject: petRef,
-          effectiveDateTime: dates[field],
-          dateAsserted: opts.today,
+          ...stamp('effectiveDateTime', dates[field]!),
+          ...stamp('dateAsserted', opts.today),
           informationSource: guardianship,
         } as MedicationStatement,
       });
@@ -298,7 +300,7 @@ export function mapRow(
           category: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/observation-category', code: 'laboratory' }] }],
           code: concept(code),
           subject: petRef,
-          ...(dates.fivFelvTestDate ? { effectiveDateTime: dates.fivFelvTestDate } : {}),
+          ...(dates.fivFelvTestDate ? stamp('effectiveDateTime', dates.fivFelvTestDate) : {}),
           valueCodeableConcept: qualifier ? { ...RESULT[r], text: `${RESULT[r].text} (${qualifier})` } : RESULT[r],
           performer: [guardianship],
           note: [{ text: 'Resultado informado pelo tutor (planilha); laudo não anexado.' + (qualifier ? ` Observação do tutor: ${qualifier}.` : '') }],
@@ -319,6 +321,7 @@ export function mapRow(
   return { line, key, pet, clinical, warnings };
 }
 
+/** `date` may be partial (YYYY-MM-DD → noon + precision 'day') or an exact timestamp (no precision extension). */
 export function weightObservation(
   petRef: Reference<Patient>,
   guardianship: Reference<RelatedPerson>,
@@ -336,12 +339,15 @@ export function weightObservation(
     category: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/observation-category', code: 'vital-signs' }] }],
     code: { coding: [{ system: LOINC, code: '29463-7', display: 'Body weight' }], text: 'Peso corporal' },
     subject: petRef,
-    effectiveDateTime: date,
+    ...stamp('effectiveDateTime', date),
     valueQuantity: { value: kg, unit: 'kg', system: UCUM, code: 'kg' },
     performer: [guardianship],
     ...(note ? { note: [{ text: note }] } : {}),
   };
 }
 
-/** Idempotency key for records not tied to an import row (e.g. ['peso', petId, date, kg]). Shared with apps/tutor. */
+/**
+ * Idempotency key for records not tied to an import row. Shared with apps/tutor.
+ * Weigh-ins: ['peso', petId, minuteKey(timestamp), kg]; legacy records used a YYYY-MM-DD date instead.
+ */
 export const recordKey = (parts: string[]): string => hash(parts.join('|'));

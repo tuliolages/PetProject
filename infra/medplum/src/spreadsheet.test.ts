@@ -75,7 +75,20 @@ test('fixture: expected pets and clinical records', () => {
   assert.ok(ra.every((x) => x.resource.meta?.tag?.some((t) => t.code === 'owner-reported')));
   assert.ok(ra.filter((x) => x.resource.resourceType === 'Immunization').every((x) => (x.resource as { primarySource?: boolean }).primarySource === false));
 
-  assert.equal(b.pet.birthDate, '2021-07'); // partial date
+  // clinical dates are full timestamps; partial sources carry a precision extension
+  const precisionExt = (r: any, f: string) => r[`_${f}`]?.extension?.[0]?.valueCode;
+  for (const { resource } of ra) {
+    const r = resource as any;
+    const field = r.resourceType === 'Immunization' ? 'occurrenceDateTime' : 'effectiveDateTime';
+    if (!r[field]) continue;
+    assert.match(r[field], /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}-03:00$/);
+    assert.equal(precisionExt(r, field), 'day');
+    if (r.dateAsserted) assert.equal(precisionExt(r, 'dateAsserted'), 'day');
+  }
+  const weight = ra.find((x) => (x.resource as any).valueQuantity)!.resource as any;
+  assert.equal(weight.effectiveDateTime, '2026-12-09T12:00:00-03:00'); // import date, noon
+
+  assert.equal(b.pet.birthDate, '2021-07'); // partial date (Patient.birthDate stays a FHIR date)
   assert.equal(b.clinical(ref('Patient/b'), ref('RelatedPerson/tb')).length, 7); // no FeLV vaccine
 
   // no birth date: estimated from age (3 years)

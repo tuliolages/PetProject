@@ -17,6 +17,8 @@ export const SYS = {
   coatColor: `${NS}/StructureDefinition/coat-color`,
   birthDateEstimated: `${NS}/StructureDefinition/birthdate-estimated`,
   guardianshipRole: `${NS}/CodeSystem/tutela-role`,
+  /** Precision of a dateTime whose source was partial: year | month | day (absent = exact). See dates.ts. */
+  datePrecision: `${NS}/StructureDefinition/date-precision`,
 } as const;
 
 export const PATIENT_ANIMAL = 'http://hl7.org/fhir/StructureDefinition/patient-animal';

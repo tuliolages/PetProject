@@ -15,19 +15,21 @@ export const SYS = {
   record: `${NS}/identifier/registro`,
   coatColor: `${NS}/StructureDefinition/coat-color`,
   birthDateEstimated: `${NS}/StructureDefinition/birthdate-estimated`,
+  datePrecision: `${NS}/StructureDefinition/date-precision`,
 } as const;
 export const PATIENT_ANIMAL = 'http://hl7.org/fhir/StructureDefinition/patient-animal';
 export const LOINC = 'http://loinc.org';
 export const UCUM = 'http://unitsofmeasure.org';
 export const BODY_WEIGHT = `${LOINC}|29463-7`;
 
-export type Origin = 'vet' | 'owner' | 'spreadsheet' | 'unknown';
+/** Who asserted the data. How it arrived (spreadsheet, app, CLI) stays in the channel tag but is not shown. */
+export type Origin = 'vet' | 'owner' | 'unknown';
 
 export function originOf(r: Resource): Origin {
   const tags = r.meta?.tag ?? [];
   const has = (system: string, code: string) => tags.some((tag) => tag.system === system && tag.code === code);
   if (has(SYS.source, 'clinician')) return 'vet';
-  if (has(SYS.source, 'owner-reported')) return has(SYS.channel, 'spreadsheet-import') ? 'spreadsheet' : 'owner';
+  if (has(SYS.source, 'owner-reported')) return 'owner';
   return 'unknown';
 }
 
@@ -76,17 +78,66 @@ export const sexLabel = (p: Patient): string | undefined => t.pet.sex[p.gender ?
 export const weightKg = (o: Observation): number | undefined => o.valueQuantity?.value;
 export const effectiveDate = (o: Observation): string | undefined => o.effectiveDateTime ?? o.effectivePeriod?.start;
 
+// ---------- dates ----------
+// Convention: every stored date is a full timestamp (YYYY-MM-DDTHH:mm:ss±HH:MM). When only part of it
+// is known, unknown parts are filled (month/day → 01, time → 12:00) and a primitive extension
+// SYS.datePrecision (year | month | day) on the element says which parts to show. No extension = exact.
+// Legacy values without time (YYYY, YYYY-MM, YYYY-MM-DD) are read with the precision of their length.
+
+export type Precision = 'year' | 'month' | 'day' | 'exact';
+export type Dated = { value?: string; precision: Precision };
+
+const precisionFromLength = (v: string): Precision => (v.length <= 4 ? 'year' : v.length <= 7 ? 'month' : v.length <= 10 ? 'day' : 'exact');
+
+/** Reads a dateTime element and its precision extension, e.g. dated(immunization, 'occurrenceDateTime'). */
+export function dated(resource: object | undefined, field: string): Dated {
+  const r = resource as Record<string, unknown> | undefined;
+  const value = r?.[field] as string | undefined;
+  const ext = (r?.[`_${field}`] as { extension?: { url?: string; valueCode?: string }[] } | undefined)?.extension;
+  const declared = ext?.find((e) => e.url === SYS.datePrecision)?.valueCode as Precision | undefined;
+  return { value, precision: declared ?? (value ? precisionFromLength(value) : 'exact') };
+}
+
+export const weighInDate = (o: Observation): Dated => dated(o, 'effectiveDateTime');
+
+/** Milliseconds since epoch, for sorting and charts. Date-only legacy values count as local noon. */
+export function instant(value?: string): number {
+  if (!value) return 0;
+  if (value.length <= 10) {
+    const [y, m = 1, d = 1] = value.split('-').map(Number);
+    return new Date(y, m - 1, d, 12).getTime();
+  }
+  return Date.parse(value);
+}
+
+/** Now (or a given local date-time) as a timestamp with the device's UTC offset. */
+export function localTimestamp(date = new Date()): string {
+  const pad = (n: number) => String(Math.trunc(Math.abs(n))).padStart(2, '0');
+  const off = -date.getTimezoneOffset();
+  const sign = off >= 0 ? '+' : '-';
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00${sign}${pad(off / 60)}:${pad(off % 60)}`;
+}
+
+/** Value for <input type="datetime-local"> (YYYY-MM-DDTHH:mm, local time). */
+export const localInputValue = (date = new Date()): string => localTimestamp(date).slice(0, 16);
+
+/** Timestamp truncated to the minute with offset, as used in record keys: 2026-12-09T14:05-03:00. */
+export const keyTimestamp = (ts: string): string => ts.slice(0, 16) + ts.slice(19);
+
 // ---------- formatting ----------
 
 export const normalize = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
-/** Whole months between a partial date (YYYY, YYYY-MM or YYYY-MM-DD) and today. */
-export function monthsSince(date?: string): number | undefined {
-  if (!date) return undefined;
-  const [y, m = '06', d = '15'] = date.slice(0, 10).split('-');
+/** Whole months between a date (string or Dated) and today. Unknown parts count as mid-period. */
+export function monthsSince(date?: string | Dated): number | undefined {
+  const d = typeof date === 'string' || date === undefined ? { value: date, precision: date ? precisionFromLength(date) : ('exact' as Precision) } : date;
+  if (!d.value) return undefined;
+  const p = parts(d.value);
+  const m = d.precision === 'year' ? 6 : p.m;
+  const day = d.precision === 'year' || d.precision === 'month' ? 15 : p.d;
   const now = new Date();
-  let months = (now.getFullYear() - +y) * 12 + (now.getMonth() + 1 - +m);
-  if (now.getDate() < +d) months--;
+  let months = (now.getFullYear() - p.y) * 12 + (now.getMonth() + 1 - m);
+  if (now.getDate() < day) months--;
   return months;
 }
 
@@ -96,7 +147,7 @@ export function age(birthDate?: string): string | undefined {
   return t.time.age(Math.floor(months / 12), months % 12);
 }
 
-export function timeAgo(date?: string): string {
+export function timeAgo(date?: string | Dated): string {
   const months = monthsSince(date);
   if (months === undefined) return '';
   if (months < 1) return t.time.thisMonth;
@@ -104,19 +155,30 @@ export function timeAgo(date?: string): string {
   return t.time.yearsAgo(Math.floor(months / 12), months % 12);
 }
 
-/** Formats partial dates in the active locale: day/month/year, month/year or year. */
-export function formatDate(date?: string): string {
-  if (!date) return '—';
-  const [y, m, d] = date.slice(0, 10).split('-').map(Number);
-  if (d) return new Date(y, m - 1, d).toLocaleDateString(t.locale);
-  if (m) return new Date(y, m - 1, 1).toLocaleDateString(t.locale, { month: '2-digit', year: 'numeric' });
-  return String(y);
+/** Calendar parts as written in the value (its own offset), so dates never shift across time zones. */
+function parts(value: string): { y: number; m: number; d: number; time?: string } {
+  const [y, m = 1, d = 1] = value.slice(0, 10).split('-').map(Number);
+  return { y, m, d, time: value.length > 10 ? value.slice(11, 16) : undefined };
 }
 
-export const formatShortDate = (date?: string): string => {
-  const [y, m, d] = (date ?? '').slice(0, 10).split('-').map(Number);
-  return d ? new Date(y, m - 1, d).toLocaleDateString(t.locale, { day: '2-digit', month: '2-digit' }) : formatDate(date);
-};
+/** Formats a date respecting its precision: year, month/year, or day/month/year (plus time if asked and exact). */
+export function formatDate(date?: string | Dated, withTime = false): string {
+  const { value, precision } = typeof date === 'string' || date === undefined ? { value: date, precision: date ? precisionFromLength(date) : 'exact' } : date;
+  if (!value) return '—';
+  const { y, m, d, time } = parts(value);
+  const local = new Date(y, m - 1, d);
+  if (precision === 'year') return String(y);
+  if (precision === 'month') return local.toLocaleDateString(t.locale, { month: '2-digit', year: 'numeric' });
+  const day = local.toLocaleDateString(t.locale);
+  return withTime && precision === 'exact' && time ? `${day} ${time}` : day;
+}
+
+export function formatShortDate(date?: string | Dated): string {
+  const d = typeof date === 'string' || date === undefined ? { value: date, precision: date ? precisionFromLength(date) : ('exact' as Precision) } : date;
+  if (!d.value || d.precision === 'year' || d.precision === 'month') return formatDate(d);
+  const { y, m, d: day } = parts(d.value);
+  return new Date(y, m - 1, day).toLocaleDateString(t.locale, { day: '2-digit', month: '2-digit' });
+}
 
 export const formatKg = (n?: number): string =>
   n === undefined ? '—' : `${n.toLocaleString(t.locale, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} kg`;
@@ -127,7 +189,4 @@ export function parseKg(s: string): number | undefined {
   return Number.isFinite(n) && n > 0 && n < 200 ? n : undefined;
 }
 
-export const todayISO = (): string => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+
