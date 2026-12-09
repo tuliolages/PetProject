@@ -116,8 +116,8 @@ abbr { text-decoration: none; cursor: help; }
 .offline-banner .link { color: #6b4e00; font-weight: 600; text-decoration: underline; padding: 4px 0; }
 
 .password-field { position: relative; display: block; }
-.password-field input { padding-right: 84px; }
+.password-field input { padding-right: 48px; }
 .password-field .toggle {
   position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
-  background: none; border: 0; color: var(--primary); font-weight: 600; padding: 8px 10px; min-height: 40px; cursor: pointer;
+  background: none; border: 0; color: var(--muted); padding: 8px; min-width: 40px; min-height: 40px; display: grid; place-items: center; cursor: pointer;
 }

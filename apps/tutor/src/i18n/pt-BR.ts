@@ -14,8 +14,6 @@ export const ptBR = {
     title: 'Meus pets',
     email: 'E-mail',
     password: 'Senha',
-    show: 'Mostrar',
-    hide: 'Ocultar',
     showPassword: 'Mostrar senha',
     hidePassword: 'Ocultar senha',
     submit: 'Entrar',
