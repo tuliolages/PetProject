@@ -3,7 +3,8 @@
  * record keys must match so the app and the CLI never duplicate weigh-ins.
  * (Extract into a shared package once there is a third consumer.)
  */
-import type { Coding, Observation, Patient, Reference, RelatedPerson, Resource } from '@medplum/fhirtypes';
+import type { Coding, Observation, ObservationComponent, Patient, Reference, RelatedPerson, Resource } from '@medplum/fhirtypes';
+import { FOODS, type Flavor, type Food, type FoodType } from './foods';
 import { t } from './i18n';
 
 const NS = 'https://petproject.example/fhir';
@@ -190,3 +191,93 @@ export function parseKg(s: string): number | undefined {
 }
 
 
+
+// ---------- food intake ----------
+// One Observation per "pet ate X": code food-intake, value = the food (catalog or owner-added),
+// components = type, brand, flavor, amount and acceptance (all optional except type).
+
+export const FOOD = {
+  observationType: `${NS}/CodeSystem/pet-observation`,
+  catalog: `${NS}/CodeSystem/food-catalog`,
+  ownerFood: `${NS}/CodeSystem/owner-food`,
+  component: `${NS}/CodeSystem/food-intake-component`,
+  type: `${NS}/CodeSystem/food-type`,
+  flavor: `${NS}/CodeSystem/food-flavor`,
+  acceptance: `${NS}/CodeSystem/food-acceptance`,
+} as const;
+export const FOOD_INTAKE = `${FOOD.observationType}|food-intake`;
+
+export type Acceptance = 'all' | 'partial' | 'refused';
+export type AmountUnit = 'g' | 'unit';
+export type Intake = { food: Food; custom: boolean; amount?: { value: number; unit: AmountUnit }; acceptance?: Acceptance };
+
+const comp = (code: string, value: Partial<ObservationComponent>): ObservationComponent => ({ code: { coding: [{ system: FOOD.component, code }] }, ...value });
+
+export function newFoodIntake(pet: Reference<Patient>, guardian: Reference<RelatedPerson> | undefined, intake: Intake, timestamp: string, key: string): Observation {
+  const { food, amount, acceptance } = intake;
+  const components: ObservationComponent[] = [
+    comp('type', { valueCodeableConcept: { coding: [{ system: FOOD.type, code: food.type }] } }),
+  ];
+  if (food.brand) components.push(comp('brand', { valueString: food.brand }));
+  if (food.flavor) components.push(comp('flavor', { valueCodeableConcept: { coding: [{ system: FOOD.flavor, code: food.flavor }] } }));
+  if (amount) {
+    components.push(comp('amount', {
+      valueQuantity: amount.unit === 'g'
+        ? { value: amount.value, unit: 'g', system: UCUM, code: 'g' }
+        : { value: amount.value, unit: 'unidade', system: UCUM, code: '{unit}' },
+    }));
+  }
+  if (acceptance) components.push(comp('acceptance', { valueCodeableConcept: { coding: [{ system: FOOD.acceptance, code: acceptance }] } }));
+  return {
+    resourceType: 'Observation',
+    meta: {
+      tag: [
+        { system: SYS.source, code: 'owner-reported', display: 'Informado pelo tutor' },
+        { system: SYS.channel, code: 'app', display: 'App do tutor' },
+      ] as Coding[],
+    },
+    identifier: [{ system: SYS.record, value: key }],
+    status: 'final',
+    code: { coding: [{ system: FOOD.observationType, code: 'food-intake', display: 'Food intake' }], text: 'Alimento consumido' },
+    subject: pet,
+    effectiveDateTime: timestamp,
+    valueCodeableConcept: { coding: [{ system: intake.custom ? FOOD.ownerFood : FOOD.catalog, code: food.code, display: food.name }], text: food.name },
+    component: components,
+    ...(guardian ? { performer: [guardian] } : {}),
+  };
+}
+
+const compCode = (o: Observation, code: string) => o.component?.find((c) => c.code.coding?.some((x) => x.system === FOOD.component && x.code === code));
+
+/** Reads a food-intake Observation back into an Intake. */
+export function readIntake(o: Observation): Intake {
+  const coding = o.valueCodeableConcept?.coding?.[0];
+  const catalog = coding?.system === FOOD.catalog ? FOODS.find((f) => f.code === coding.code) : undefined;
+  const amountQ = compCode(o, 'amount')?.valueQuantity;
+  return {
+    custom: !catalog,
+    food: catalog ?? {
+      code: coding?.code ?? 'unknown',
+      name: o.valueCodeableConcept?.text ?? coding?.display ?? '?',
+      type: (compCode(o, 'type')?.valueCodeableConcept?.coding?.[0]?.code as FoodType) ?? 'other',
+      brand: compCode(o, 'brand')?.valueString ?? '',
+      flavor: compCode(o, 'flavor')?.valueCodeableConcept?.coding?.[0]?.code as Flavor | undefined,
+    },
+    amount: amountQ?.value !== undefined ? { value: amountQ.value, unit: amountQ.code === 'g' ? 'g' : 'unit' } : undefined,
+    acceptance: compCode(o, 'acceptance')?.valueCodeableConcept?.coding?.[0]?.code as Acceptance | undefined,
+  };
+}
+
+/** Catalog plus foods the owner added before (from history), so the picker list grows with use. */
+export function foodOptions(intakes: Observation[]): { food: Food; custom: boolean }[] {
+  const seen = new Set(FOODS.map((f) => f.code));
+  const custom: Food[] = [];
+  for (const o of intakes) {
+    const i = readIntake(o);
+    if (i.custom && !seen.has(i.food.code)) { seen.add(i.food.code); custom.push(i.food); }
+  }
+  return [...FOODS.map((food) => ({ food, custom: false })), ...custom.map((food) => ({ food, custom: true }))];
+}
+
+/** Stable code for an owner-added food, derived from its name. */
+export const customFoodCode = (name: string): string => `custom-${normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;

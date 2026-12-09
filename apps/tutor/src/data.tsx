@@ -9,7 +9,7 @@ import type { MedplumClient } from '@medplum/core';
 import type { AllergyIntolerance, Condition, Immunization, MedicationStatement, Observation, Patient } from '@medplum/fhirtypes';
 import { useMedplum } from '@medplum/react-hooks';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { BODY_WEIGHT } from './fhir';
+import { BODY_WEIGHT, FOOD_INTAKE } from './fhir';
 
 export type Snapshot = {
   owner: string; // profile reference of the login this data belongs to
@@ -21,6 +21,7 @@ export type Snapshot = {
   tests: Observation[];
   allergies: AllergyIntolerance[];
   conditions: Condition[];
+  foodIntakes: Observation[];
 };
 
 type Status = 'loading' | 'online' | 'offline';
@@ -33,7 +34,8 @@ const NO_CACHE = { cache: 'no-cache' as RequestCache };
 export function readSnapshot(owner?: string): Snapshot | undefined {
   try {
     const s = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Snapshot | null;
-    return s && (!owner || s.owner === owner) ? s : undefined;
+    // Snapshots saved by older versions may lack newer fields.
+    return s && (!owner || s.owner === owner) ? { ...s, foodIntakes: s.foodIntakes ?? [] } : undefined;
   } catch {
     return undefined;
   }
@@ -46,7 +48,7 @@ export function clearSnapshot(): void {
 export const activeOwner = (medplum: MedplumClient): string | undefined => medplum.getActiveLogin()?.profile?.reference;
 
 async function fetchSnapshot(medplum: MedplumClient, owner: string): Promise<Snapshot> {
-  const [pets, weights, vaccines, parasiteControl, tests, allergies, conditions] = await Promise.all([
+  const [pets, weights, vaccines, parasiteControl, tests, allergies, conditions, foodIntakes] = await Promise.all([
     medplum.searchResources('Patient', { _count: '500' }, NO_CACHE),
     medplum.searchResources('Observation', { code: BODY_WEIGHT, ...NOT_ERROR, _sort: '-date', _count: '1000' }, NO_CACHE),
     medplum.searchResources('Immunization', { ...NOT_ERROR, _sort: '-date', _count: '1000' }, NO_CACHE),
@@ -54,8 +56,9 @@ async function fetchSnapshot(medplum: MedplumClient, owner: string): Promise<Sna
     medplum.searchResources('Observation', { category: 'laboratory', ...NOT_ERROR, _sort: '-date', _count: '1000' }, NO_CACHE),
     medplum.searchResources('AllergyIntolerance', { _count: '500' }, NO_CACHE),
     medplum.searchResources('Condition', { _count: '500' }, NO_CACHE),
+    medplum.searchResources('Observation', { code: FOOD_INTAKE, ...NOT_ERROR, _sort: '-date', _count: '1000' }, NO_CACHE),
   ]);
-  return { owner, savedAt: new Date().toISOString(), pets, weights, vaccines, parasiteControl, tests, allergies, conditions };
+  return { owner, savedAt: new Date().toISOString(), pets, weights, vaccines, parasiteControl, tests, allergies, conditions, foodIntakes };
 }
 
 const DataContext = createContext<DataState | undefined>(undefined);

@@ -1,9 +1,9 @@
 import { createReference, normalizeErrorString } from '@medplum/core';
 import type {
-  AllergyIntolerance, CodeableConcept, Condition, Immunization, MedicationStatement, Observation, Patient, RelatedPerson, Resource,
+  AllergyIntolerance, CodeableConcept, Condition, Immunization, MedicationStatement, Observation, Patient,
 } from '@medplum/fhirtypes';
 import { useMedplum, useMedplumProfile } from '@medplum/react-hooks';
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Avatar } from './Avatar';
 import { useData } from './data';
 import {
@@ -12,6 +12,8 @@ import {
 } from './fhir';
 import { t } from './i18n';
 import { WeightChart } from './WeightChart';
+import { FoodSection } from './FoodSection';
+import { OriginBadge, Section, findGuardian } from './ui';
 
 type RecordData = {
   pet: Patient;
@@ -21,6 +23,7 @@ type RecordData = {
   tests: Observation[];
   allergies: AllergyIntolerance[];
   conditions: Condition[];
+  foodIntakes: Observation[];
 };
 
 const conceptKey = (c?: CodeableConcept) => c?.coding?.[0]?.code ?? c?.text ?? '?';
@@ -36,20 +39,6 @@ function latestPerConcept<T>(items: T[], concept: (x: T) => CodeableConcept | un
     else groups.set(k, { latest: item, count: 1 });
   }
   return [...groups.values()];
-}
-
-function OriginBadge({ resource }: { resource: Resource }) {
-  const origin = originOf(resource);
-  return <span className={`badge ${origin}`}>{t.origin[origin]}</span>;
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="card">
-      <h2>{title}</h2>
-      {children}
-    </section>
-  );
 }
 
 const bySubject = (id: string) => (ref?: { reference?: string }) => ref?.reference === `Patient/${id}`;
@@ -71,6 +60,7 @@ export function PetRecord({ id }: { id: string }) {
       tests: newestFirst(snapshot.tests.filter((o) => of(o.subject)), effectiveDate),
       allergies: snapshot.allergies.filter((a) => of(a.patient)),
       conditions: snapshot.conditions.filter((c) => of(c.subject)),
+      foodIntakes: newestFirst(snapshot.foodIntakes.filter((o) => of(o.subject)), effectiveDate),
     };
   }, [snapshot, id]);
 
@@ -104,6 +94,8 @@ export function PetRecord({ id }: { id: string }) {
       </dl>
 
       <WeightSection pet={pet} weights={data.weights} />
+
+      <FoodSection pet={pet} intakes={data.foodIntakes} />
 
       <Section title={t.sections.conditions}>
         {conditions.length ? (
@@ -180,14 +172,6 @@ function WeightSection({ pet, weights }: { pet: Patient; weights: Observation[] 
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string }>();
   const [showAll, setShowAll] = useState(false);
 
-  /** ADR 0003: one RelatedPerson per (owner, pet); its identifier is "<personId>.<petId>". */
-  async function findGuardian(): Promise<RelatedPerson | undefined> {
-    const own = profile?.identifier?.find((i) => i.system === SYS.guardianship)?.value;
-    const personId = own?.split('.')[0];
-    if (!personId) return undefined;
-    return medplum.searchOne('RelatedPerson', { identifier: `${SYS.guardianship}|${personId}.${pet.id}` }) ;
-  }
-
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const value = parseKg(kg);
@@ -199,7 +183,7 @@ function WeightSection({ pet, weights }: { pet: Patient; weights: Observation[] 
     try {
       // 'peso' is part of the stored key format shared with the CLI; do not translate it.
       const key = await recordKey(['peso', pet.id as string, keyTimestamp(timestamp), String(value)]);
-      const guardian = await findGuardian();
+      const guardian = await findGuardian(medplum, profile, pet);
       await medplum.createResourceIfNoneExist(
         newWeighIn(createReference(pet), guardian && createReference(guardian), value, timestamp, key),
         `identifier=${SYS.record}|${key}`

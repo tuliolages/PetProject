@@ -121,3 +121,12 @@ abbr { text-decoration: none; cursor: help; }
 }
 
 .version { display: block; text-align: center; font-size: .7rem; color: var(--muted); padding: 8px 0 16px; }
+
+.food-form { display: grid; gap: 10px; }
+.new-food { display: grid; gap: 8px; padding: 10px; background: var(--bg); border-radius: 10px; }
+.amount { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.amount select { width: auto; }
+.chips { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips legend { font-size: .85rem; color: var(--muted); margin-bottom: 4px; padding: 0; }
+.chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 14px; min-height: 40px; cursor: pointer; color: var(--text); }
+.chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
