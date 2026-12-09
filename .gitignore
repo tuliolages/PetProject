@@ -3,3 +3,6 @@ node_modules/
 .env.*
 # spike: credenciais locais geradas e resultados de execução
 spike/**/.spike-state.json
+
+# infra local: credenciais geradas, prévias de importação e PDFs (dados reais do tutor)
+infra/**/.local/

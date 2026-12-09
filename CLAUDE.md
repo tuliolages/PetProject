@@ -1,10 +1,12 @@
 # CLAUDE.md
 
-Prontuário veterinário + ficha do pet, open source, construído sobre FHIR R4. **Fase atual: discovery + spike.** Ainda não há código de produto.
+Prontuário veterinário + ficha do pet, open source, construído sobre FHIR R4. **Fase atual: Fase 1 (app do tutor).** Já existe um atalho por linha de comando em `infra/medplum/` (importação, peso, resumo em PDF).
 
 ## Onde está o quê
 - `docs/discovery.md`: documento principal (problema, proposta de valor, modelo FHIR, proveniência, auth, perguntas em aberto, plano por fases).
-- `docs/adr/`: decisões. 0001 = Medplum como plataforma FHIR (aceito, com resultado do spike). 0002 = prontuário separado da gestão de clínica (aceito, visão de suíte modular).
+- `docs/adr/`: decisões. 0001 = Medplum como plataforma FHIR (aceito, com resultado do spike). 0002 = prontuário separado da gestão de clínica (aceito, visão de suíte modular). 0003 = tutor com vários pets (aceito, proposta B).
+- `docs/fase-1-app-do-tutor.md`: escopo do MVP do tutor, arquitetura e hospedagem.
+- `infra/medplum/`: Medplum local com dados reais do tutor (perfil `dev`) ou sintéticos (`PERFIL=teste`). Scripts de setup, importação, peso e resumo em PDF. Ver o README de lá.
 - `docs/catalogo-cuidados-preventivos.md`: vacinas, testes e antiparasitários por espécie (rascunho, **precisa de revisão por veterinário**).
 - `docs/importacao-planilha.md`: mapeamento da planilha atual do tutor → FHIR. `fixtures/planilha-exemplo.csv` é sintético.
 - `docs/canais-de-dados.md`: formas de entrada e saída (foto da carteirinha, e-mail por pet, QR/SMART Health Links, plaquinha na coleira, microchip, SinPatinhas).
@@ -22,7 +24,7 @@ Prontuário veterinário + ficha do pet, open source, construído sobre FHIR R4.
 1. Todo `ProjectMembership` tem uma **política-base** (só o próprio perfil). Membership sem política = **acesso irrestrito** ao projeto. Revogar = voltar para a política-base.
 2. `AccessPolicy` de recursos clínicos **sem a interação `delete`** (`writeConstraint` não cobre delete).
 3. Origem do dado em `meta.tag` (`owner-reported` / `clinician`) **imposta por `writeConstraint`** no servidor. Tutor nunca grava `Immunization.primarySource=true`.
-4. `RelatedPerson.patient` é 1..1 no R4: o modelo de tutor com vários pets **ainda não foi decidido**.
+4. `RelatedPerson.patient` é 1..1 no R4. Tutor com vários pets = um `RelatedPerson` por pet + `Person` ligando todos (ADR 0003, **Aceito**, implementado em `infra/medplum/src/pets.ts`).
 
 ## Rodar o spike
 ```bash
@@ -32,9 +34,10 @@ cd spike/medplum && docker compose up -d && npm ci && npm run spike
 - Credenciais geradas ficam em `.spike-state.json` (gitignored). As senhas do compose são padrão de dev e só servem localmente.
 
 ## Próximos passos
-1. Bot/Subscription: `Consent` do tutor → atualiza o acesso do vet (fecha os critérios 3/6 do ADR 0001).
-2. Gerar `AuditEvent` (config ou Bot) e `Provenance` na verificação pelo vet (critério 5).
-3. Decidir o modelo de tutor com vários pets (vira ADR 0003).
+**Foco atual: Fase 1, o app do tutor** ([`docs/fase-1-app-do-tutor.md`](docs/fase-1-app-do-tutor.md)), que o autor vai usar no dia a dia.
+1. ✅ `infra/medplum/`: setup idempotente, importação da planilha (dry-run por padrão), registro de peso e resumo em PDF. Ver o README de lá. `PERFIL=teste` = projeto separado com dados sintéticos; o padrão (`dev`) tem **dados reais** do tutor.
+2. `apps/tutor/` (React + Vite + `@medplum/react`). Antes disso, o Bot "criar-pet" substitui o papel do admin em `src/pets.ts`.
+3. Depois da Fase 1: Bot `Consent` → acesso do vet; `AuditEvent`/`Provenance` (critérios 3/5/6 do ADR 0001).
 4. Perfil `Patient` animal em FSH/SUSHI (início do IG do projeto).
 5. Abrir issue/PR no `kill-the-clipboard`: o README de `SHLManifestBuilder.fromDBAttrs` omite o parâmetro `shl` (ver spike, achado D).
 
