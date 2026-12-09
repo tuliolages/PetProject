@@ -1,77 +1,47 @@
-import { createReference, normalizeErrorString } from '@medplum/core';
-import type {
-  AllergyIntolerance, CodeableConcept, Condition, Immunization, MedicationStatement, Observation, Patient,
-} from '@medplum/fhirtypes';
-import { useMedplum, useMedplumProfile } from '@medplum/react-hooks';
-import { useMemo, useState, type FormEvent } from 'react';
+import type { Immunization, ImmunizationRecommendation, MedicationStatement } from '@medplum/fhirtypes';
+import { Medications } from './Medications';
+import { useState } from 'react';
 import { Avatar } from './Avatar';
-import { useData } from './data';
+import { dueOf } from './attention';
 import {
-  SYS, age, animalInfo, birthDateEstimated, coatColor, effectiveDate, formatDate, formatKg, newWeighIn, originOf,
-  dated, instant, keyTimestamp, localTimestamp, parseKg, petName, recordKey, sexLabel, timeAgo, weighInDate, weightKg,
+  age, animalInfo, birthDateEstimated, coatColor, dated, formatDate, formatKg, petName, sexLabel, timeAgo,
+  weighInDate, weightKg,
 } from './fhir';
+import { FoodList, FoodPreferences } from './FoodSummary';
+import { WeightRows, weightPoints } from './history/WeightHistory';
 import { t } from './i18n';
+import { petPath, takeFlash } from './nav';
+import { conceptLabel, latestPerConcept, type PetData } from './petData';
+import { OriginBadge, Section } from './ui';
 import { WeightChart } from './WeightChart';
-import { FoodSection } from './FoodSection';
-import { OriginBadge, Section, findGuardian } from './ui';
 
-type RecordData = {
-  pet: Patient;
-  weights: Observation[];
-  vaccines: Immunization[];
-  parasiteControl: MedicationStatement[];
-  tests: Observation[];
-  allergies: AllergyIntolerance[];
-  conditions: Condition[];
-  foodIntakes: Observation[];
-};
+const PREVIEW = 3;
 
-const conceptKey = (c?: CodeableConcept) => c?.coding?.[0]?.code ?? c?.text ?? '?';
-const conceptLabel = (c?: CodeableConcept) => c?.text ?? c?.coding?.[0]?.display ?? '—';
-
-/** Groups by concept, keeping the latest item and the count. Input must be sorted newest first. */
-function latestPerConcept<T>(items: T[], concept: (x: T) => CodeableConcept | undefined): { latest: T; count: number }[] {
-  const groups = new Map<string, { latest: T; count: number }>();
-  for (const item of items) {
-    const k = conceptKey(concept(item));
-    const g = groups.get(k);
-    if (g) g.count++;
-    else groups.set(k, { latest: item, count: 1 });
-  }
-  return [...groups.values()];
+/** Next dose as written on the card: overdue, due soon, or just the date. */
+function NextDose({ resource, recommendations }: { resource: Immunization | MedicationStatement; recommendations?: ImmunizationRecommendation[] }) {
+  const due = dueOf(resource, recommendations);
+  if (!due) return null;
+  const date = formatDate(due.date);
+  if (due.status === 'overdue') return <span className="due overdue">{t.care.overdue(date)}</span>;
+  if (due.status === 'soon') return <span className="due soon">{t.care.dueSoon(date)}</span>;
+  return <span className="due">{t.care.next(date)}</span>;
 }
 
-const bySubject = (id: string) => (ref?: { reference?: string }) => ref?.reference === `Patient/${id}`;
-/** Newest first; partial dates compare correctly as strings. */
-const newestFirst = <T,>(items: T[], date: (x: T) => string | undefined) => [...items].sort((a, b) => instant(date(b)) - instant(date(a)));
+function SeeAll({ id, sub, count }: { id: string; sub: string; count: number }) {
+  return <a className="see-all" href={`#${petPath(id, sub)}`}>{t.history.seeAll(count)}</a>;
+}
 
-export function PetRecord({ id }: { id: string }) {
-  const { snapshot, status } = useData();
-
-  const data = useMemo<RecordData | undefined>(() => {
-    const pet = snapshot?.pets.find((p) => p.id === id);
-    if (!snapshot || !pet) return undefined;
-    const of = bySubject(id);
-    return {
-      pet,
-      weights: newestFirst(snapshot.weights.filter((o) => of(o.subject)), effectiveDate),
-      vaccines: newestFirst(snapshot.vaccines.filter((v) => of(v.patient)), (v) => v.occurrenceDateTime),
-      parasiteControl: newestFirst(snapshot.parasiteControl.filter((m) => of(m.subject)), (m) => m.effectiveDateTime),
-      tests: newestFirst(snapshot.tests.filter((o) => of(o.subject)), effectiveDate),
-      allergies: snapshot.allergies.filter((a) => of(a.patient)),
-      conditions: snapshot.conditions.filter((c) => of(c.subject)),
-      foodIntakes: newestFirst(snapshot.foodIntakes.filter((o) => of(o.subject)), effectiveDate),
-    };
-  }, [snapshot, id]);
-
-  if (!data) return snapshot || status === 'offline' ? <p className="empty">{t.pet.notFound}</p> : <div className="loading">{t.pet.loading}</div>;
-
+export function PetRecord({ data }: { data: PetData }) {
+  const [flash] = useState(takeFlash);
   const { pet } = data;
+  const id = pet.id as string;
   const { species, neuterStatus } = animalInfo(pet);
   const conditions = [...data.allergies, ...data.conditions];
+  const latestWeight = data.weights[0];
 
   return (
     <>
+      {flash && <p className="flash" role="status">{flash}</p>}
       <div className="pet-header">
         <Avatar name={petName(pet)} large />
         <div>
@@ -93,18 +63,30 @@ export function PetRecord({ id }: { id: string }) {
         <div><dt>{t.pet.microchip}</dt><dd>{pet.identifier?.find((i) => i.type?.text === 'microchip')?.value ?? t.pet.notInformed}</dd></div>
       </dl>
 
-      <WeightSection pet={pet} weights={data.weights} />
+      <Section title={t.weight.title}>
+        {latestWeight ? (
+          <>
+            <p className="highlight">{t.weight.latest(formatKg(weightKg(latestWeight)), formatDate(weighInDate(latestWeight)), data.weights.length)}</p>
+            <WeightChart points={weightPoints(data.weights)} />
+            <WeightRows weights={data.weights.slice(0, PREVIEW)} />
+            {data.weights.length > PREVIEW && <SeeAll id={id} sub="/history/weight" count={data.weights.length} />}
+          </>
+        ) : <p className="empty">{t.weight.none}</p>}
+      </Section>
 
-      <FoodSection pet={pet} intakes={data.foodIntakes} />
+      <Section title={t.food.title}>
+        {data.foodIntakes.length ? (
+          <>
+            <FoodPreferences intakes={data.foodIntakes} top={3} />
+            <h3>{t.food.recent}</h3>
+            <FoodList intakes={data.foodIntakes.slice(0, PREVIEW)} />
+            {data.foodIntakes.length > PREVIEW && <SeeAll id={id} sub="/history/food" count={data.foodIntakes.length} />}
+          </>
+        ) : <p className="empty">{t.food.none}</p>}
+      </Section>
 
-      <Section title={t.sections.conditions}>
-        {conditions.length ? (
-          <ul className="rows">
-            {conditions.map((c) => (
-              <li key={c.id}><span className="main">{conceptLabel(c.code)}</span><OriginBadge resource={c} /></li>
-            ))}
-          </ul>
-        ) : <p className="empty">{t.sections.noConditions}</p>}
+      <Section title={t.medication.title}>
+        <Medications pet={pet} medications={data.medications} doses={data.doses} />
       </Section>
 
       <Section title={t.sections.vaccines}>
@@ -115,6 +97,7 @@ export function PetRecord({ id }: { id: string }) {
                 <span className="main">
                   {conceptLabel(latest.vaccineCode)}
                   <small>{formatDate(dated(latest, 'occurrenceDateTime'))} · {timeAgo(dated(latest, 'occurrenceDateTime'))} · {t.sections.doses(count)}</small>
+                  <NextDose resource={latest} recommendations={data.recommendations} />
                 </span>
                 <OriginBadge resource={latest} />
               </li>
@@ -131,6 +114,7 @@ export function PetRecord({ id }: { id: string }) {
                 <span className="main">
                   {conceptLabel(latest.medicationCodeableConcept)}
                   <small>{formatDate(dated(latest, 'effectiveDateTime'))} · {timeAgo(dated(latest, 'effectiveDateTime'))}</small>
+                  <NextDose resource={latest} />
                 </span>
                 <OriginBadge resource={latest} />
               </li>
@@ -155,106 +139,16 @@ export function PetRecord({ id }: { id: string }) {
         ) : <p className="empty">{t.sections.noTests}</p>}
       </Section>
 
-      <p className="legend">{t.origin.legend}</p>
-    </>
-  );
-}
-
-const HISTORY_PREVIEW = 5;
-
-function WeightSection({ pet, weights }: { pet: Patient; weights: Observation[] }) {
-  const medplum = useMedplum();
-  const { status, refresh: onChange } = useData();
-  const offline = status === 'offline';
-  const profile = useMedplumProfile();
-  const [kg, setKg] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string }>();
-  const [showAll, setShowAll] = useState(false);
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const value = parseKg(kg);
-    if (!value) return setMessage({ kind: 'error', text: t.weight.invalidKg });
-    // Owner screen: a weigh-in is always "now". Back-dating stays a CLI-only operation.
-    const timestamp = localTimestamp();
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      // 'peso' is part of the stored key format shared with the CLI; do not translate it.
-      const key = await recordKey(['peso', pet.id as string, keyTimestamp(timestamp), String(value)]);
-      const guardian = await findGuardian(medplum, profile, pet);
-      await medplum.createResourceIfNoneExist(
-        newWeighIn(createReference(pet), guardian && createReference(guardian), value, timestamp, key),
-        `identifier=${SYS.record}|${key}`
-      );
-      setKg('');
-      setMessage({ kind: 'ok', text: t.weight.saved });
-      await onChange();
-    } catch (err) {
-      setMessage({ kind: 'error', text: normalizeErrorString(err) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /** Soft delete: entered-in-error keeps the record (and its history) but hides it. */
-  async function markError(o: Observation) {
-    if (!window.confirm(t.weight.confirmMarkError(formatKg(weightKg(o)), formatDate(weighInDate(o), true)))) return;
-    try {
-      await medplum.updateResource<Observation>({ ...o, status: 'entered-in-error' });
-      await onChange();
-    } catch (err) {
-      setMessage({ kind: 'error', text: normalizeErrorString(err) });
-    }
-  }
-
-  const points = weights.flatMap((o) => {
-    const k = weightKg(o), d = effectiveDate(o);
-    return k !== undefined && d ? [{ date: d, kg: k }] : [];
-  });
-  const latest = weights[0];
-  const shown = showAll ? weights : weights.slice(0, HISTORY_PREVIEW);
-
-  return (
-    <Section title={t.weight.title}>
-      {latest ? (
-        <p className="highlight">{t.weight.latest(formatKg(weightKg(latest)), formatDate(weighInDate(latest)), weights.length)}</p>
-      ) : <p className="empty">{t.weight.none}</p>}
-      <WeightChart points={points} />
-
-      {offline && <p className="hint">{t.offline.readOnly}</p>}
-      <form className="weight-form" onSubmit={onSubmit} hidden={offline}>
-        <label>{t.weight.kg}<input inputMode="decimal" placeholder={t.weight.kgPlaceholder} value={kg} onChange={(e) => setKg(e.target.value)} required /></label>
-        <button className="button" disabled={busy}>{busy ? t.weight.saving : t.weight.save}</button>
-      </form>
-      {message && <p className={message.kind === 'ok' ? 'success' : 'error'}>{message.text}</p>}
-
-      {weights.length > 0 && (
-        <>
-          <h3>{t.weight.history}</h3>
+      <Section title={t.sections.conditions}>
+        {conditions.length ? (
           <ul className="rows">
-            {shown.map((o) => (
-              <li key={o.id}>
-                <span className="main">
-                  {formatKg(weightKg(o))}
-                  <small>
-                    {formatDate(weighInDate(o), true)}
-                    {weighInDate(o).precision !== 'exact' && <> · <abbr title={t.weight.approxDate}>≈</abbr></>}
-                  </small>
-                </span>
-                <OriginBadge resource={o} />
-                {originOf(o) !== 'vet' && !offline && (
-                  <button className="icon" onClick={() => markError(o)} aria-label={t.weight.markError} title={t.weight.markError}>⋯</button>
-                )}
-              </li>
-            ))}
+            {conditions.map((c) => <li key={c.id}><span className="main">{conceptLabel(c.code)}</span><OriginBadge resource={c} /></li>)}
           </ul>
-          {weights.length > HISTORY_PREVIEW && !showAll && (
-            <button className="link" onClick={() => setShowAll(true)}>{t.weight.showAll(weights.length)}</button>
-          )}
-        </>
-      )}
-    </Section>
+        ) : <p className="empty">{t.sections.noConditions}</p>}
+      </Section>
+
+      <p className="legend">{t.origin.legend}</p>
+      <a className="fab" href={`#${petPath(id, '/add')}`}>{t.add.button}</a>
+    </>
   );
 }

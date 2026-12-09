@@ -1,7 +1,7 @@
 {
   "name": "petproject-tutor",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Owner web app (PWA): pets, record, weight history.",
   "scripts": {

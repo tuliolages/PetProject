@@ -1,6 +1,7 @@
 import type { Immunization, Observation, Patient } from '@medplum/fhirtypes';
 import { useMemo, useState } from 'react';
 import { Avatar } from './Avatar';
+import { AttentionCard } from './AttentionCard';
 import { useData } from './data';
 import { age, animalInfo, formatKg, formatShortDate, normalize, petName, sexLabel, weighInDate, weightKg } from './fhir';
 import { t } from './i18n';
@@ -55,6 +56,7 @@ export function PetList() {
 
   return (
     <>
+      <AttentionCard />
       <div className="search">
         <input type="search" placeholder={t.petList.search(rows.length)} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t.petList.searchLabel} />
         <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)} aria-label={t.petList.sortLabel}>

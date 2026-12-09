@@ -3,8 +3,9 @@
  * record keys must match so the app and the CLI never duplicate weigh-ins.
  * (Extract into a shared package once there is a third consumer.)
  */
-import type { Coding, Observation, ObservationComponent, Patient, Reference, RelatedPerson, Resource } from '@medplum/fhirtypes';
+import type { Coding, Extension, Immunization, ImmunizationRecommendation, MedicationAdministration, MedicationStatement, Observation, ObservationComponent, Patient, Reference, RelatedPerson, Resource } from '@medplum/fhirtypes';
 import { FOODS, type Flavor, type Food, type FoodType } from './foods';
+import { CARE_ITEMS, SPECIES_SNOMED, type CareItem, type Species } from './preventive';
 import { t } from './i18n';
 
 const NS = 'https://petproject.example/fhir';
@@ -17,6 +18,8 @@ export const SYS = {
   coatColor: `${NS}/StructureDefinition/coat-color`,
   birthDateEstimated: `${NS}/StructureDefinition/birthdate-estimated`,
   datePrecision: `${NS}/StructureDefinition/date-precision`,
+  nextDoseDue: `${NS}/StructureDefinition/next-dose-due`,
+  medicationUse: `${NS}/CodeSystem/medication-use`,
 } as const;
 export const PATIENT_ANIMAL = 'http://hl7.org/fhir/StructureDefinition/patient-animal';
 export const LOINC = 'http://loinc.org';
@@ -281,3 +284,196 @@ export function foodOptions(intakes: Observation[]): { food: Food; custom: boole
 
 /** Stable code for an owner-added food, derived from its name. */
 export const customFoodCode = (name: string): string => `custom-${normalize(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+
+// ---------- vaccines and parasite control (owner copies them from the vaccination card) ----------
+
+export function speciesOf(p: Patient): Species | undefined {
+  const ext = p.extension?.find((e) => e.url === PATIENT_ANIMAL)?.extension?.find((e) => e.url === 'species');
+  const code = ext?.valueCodeableConcept?.coding?.find((c) => SPECIES_SNOMED[c.code ?? ''])?.code;
+  return code ? SPECIES_SNOMED[code] : undefined;
+}
+
+const ownerAppMeta = () => ({
+  tag: [
+    { system: SYS.source, code: 'owner-reported', display: 'Informado pelo tutor' },
+    { system: SYS.channel, code: 'app', display: 'App do tutor' },
+  ] as Coding[],
+});
+
+/** A day picked in a date input (YYYY-MM-DD) as a timestamp at local noon, flagged with precision "day". */
+export function dayTimestamp(day: string): { value: string; precision: Extension } {
+  const [y, m, d] = day.split('-').map(Number);
+  return { value: localTimestamp(new Date(y, m - 1, d, 12, 0)), precision: { url: SYS.datePrecision, valueCode: 'day' } };
+}
+
+/** Owner-entered "next dose due" (written on the vaccination card). Provisional extension until we model ImmunizationRecommendation. */
+function nextDoseExtension(day?: string): Extension[] {
+  if (!day) return [];
+  const ts = dayTimestamp(day);
+  return [{ url: SYS.nextDoseDue, valueDateTime: ts.value, _valueDateTime: { extension: [ts.precision] } } as Extension];
+}
+
+export const nextDoseDue = (r: Immunization | MedicationStatement): string | undefined =>
+  r.extension?.find((e) => e.url === SYS.nextDoseDue)?.valueDateTime;
+
+export type CareEntry = { item?: CareItem; otherName?: string; day: string; nextDay?: string; product?: string; lot?: string; clinic?: string; vet?: string };
+
+const careConcept = (e: CareEntry) => e.item
+  ? { coding: [{ system: SYS.catalog, code: e.item.code, display: e.item.display }], text: e.product ? `${e.item.display} (${e.product})` : e.item.display }
+  : { text: e.otherName ?? '?' };
+
+export function newVaccination(pet: Reference<Patient>, e: CareEntry, key: string): Immunization {
+  const when = dayTimestamp(e.day);
+  return {
+    resourceType: 'Immunization',
+    meta: ownerAppMeta(),
+    identifier: [{ system: SYS.record, value: key }],
+    // Next dose goes in an ImmunizationRecommendation (newNextDoseRecommendation), not here.
+    status: 'completed',
+    vaccineCode: careConcept(e),
+    patient: pet,
+    occurrenceDateTime: when.value,
+    _occurrenceDateTime: { extension: [when.precision] },
+    recorded: localTimestamp(),
+    // Owner-reported, copied from the card: never primarySource (enforced by the access policy too).
+    primarySource: false,
+    reportOrigin: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/immunization-origin', code: 'record', display: 'Written Record' }], text: 'Carteirinha de vacinação' },
+    ...(e.product ? { manufacturer: { display: e.product } } : {}),
+    ...(e.lot ? { lotNumber: e.lot } : {}),
+    ...(e.clinic ? { location: { display: e.clinic } } : {}),
+    ...(e.vet ? { performer: [{ actor: { display: e.vet } }] } : {}),
+  } as Immunization;
+}
+
+export function newParasiteControl(pet: Reference<Patient>, guardian: Reference<RelatedPerson> | undefined, e: CareEntry, key: string): MedicationStatement {
+  const when = dayTimestamp(e.day);
+  return {
+    resourceType: 'MedicationStatement',
+    meta: ownerAppMeta(),
+    identifier: [{ system: SYS.record, value: key }],
+    extension: nextDoseExtension(e.nextDay),
+    status: 'completed',
+    medicationCodeableConcept: careConcept(e),
+    subject: pet,
+    effectiveDateTime: when.value,
+    _effectiveDateTime: { extension: [when.precision] },
+    dateAsserted: localTimestamp(),
+    category: { coding: [{ system: SYS.medicationUse, code: 'parasite-control', display: 'Antiparasitário' }] },
+    ...(guardian ? { informationSource: guardian } : {}),
+  } as MedicationStatement;
+}
+
+export const careItemByCode = (code?: string) => CARE_ITEMS.find((i) => i.code === code);
+
+// ---------- next dose as ImmunizationRecommendation (replaces the provisional extension on vaccines) ----------
+
+/** One recommendation per dose: "next dose due on X", copied from the card. Key: recordKey(['proxima-dose', immunizationId]). */
+export function newNextDoseRecommendation(imm: Immunization, nextDay: string, key: string): ImmunizationRecommendation {
+  const next = dayTimestamp(nextDay);
+  return {
+    resourceType: 'ImmunizationRecommendation',
+    meta: ownerAppMeta(),
+    identifier: [{ system: SYS.record, value: key }],
+    patient: imm.patient,
+    date: localTimestamp(),
+    recommendation: [{
+      vaccineCode: [imm.vaccineCode],
+      forecastStatus: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/immunization-recommendation-status', code: 'due' }] },
+      dateCriterion: [{
+        code: { coding: [{ system: 'http://loinc.org', code: '30980-7', display: 'Date vaccine due' }] },
+        value: next.value,
+        _value: { extension: [next.precision] },
+      }],
+      supportingImmunization: [{ reference: `Immunization/${imm.id}` }],
+    }],
+  } as unknown as ImmunizationRecommendation;
+}
+
+/** Next dose for a vaccine or parasite-control record: recommendation first, then the legacy extension. */
+export function nextDose(r: Immunization | MedicationStatement, recommendations: ImmunizationRecommendation[] = []): Dated | undefined {
+  if (r.resourceType === 'Immunization' && r.id) {
+    const ref = `Immunization/${r.id}`;
+    for (const ir of recommendations) {
+      const rec = ir.recommendation?.find((x) => x.supportingImmunization?.some((s) => s.reference === ref));
+      const dc = rec?.dateCriterion?.[0];
+      if (dc?.value) return dated(dc, 'value');
+    }
+  }
+  const ext = r.extension?.find((e) => e.url === SYS.nextDoseDue);
+  return ext?.valueDateTime ? dated(ext, 'valueDateTime') : undefined;
+}
+
+// ---------- medications in use and doses given ----------
+
+export const FREQUENCIES = ['q24h', 'q12h', 'q8h', 'weekly', 'prn'] as const;
+export type Frequency = (typeof FREQUENCIES)[number];
+const TIMING: Record<Exclude<Frequency, 'prn'>, { period: number; periodUnit: 'h' | 'wk' }> = {
+  q24h: { period: 24, periodUnit: 'h' }, q12h: { period: 12, periodUnit: 'h' }, q8h: { period: 8, periodUnit: 'h' }, weekly: { period: 1, periodUnit: 'wk' },
+};
+
+export const isTreatment = (m: MedicationStatement) => m.category?.coding?.some((c) => c.system === SYS.medicationUse && c.code === 'treatment') ?? false;
+
+export function frequencyOf(m: MedicationStatement): Frequency | undefined {
+  const d = m.dosage?.[0];
+  if (d?.asNeededBoolean) return 'prn';
+  const r = d?.timing?.repeat;
+  return (Object.keys(TIMING) as (keyof typeof TIMING)[]).find((f) => TIMING[f].period === r?.period && TIMING[f].periodUnit === r?.periodUnit);
+}
+
+/** Hours between doses, when the frequency is regular. */
+export function intervalHours(m: MedicationStatement): number | undefined {
+  const f = frequencyOf(m);
+  if (!f || f === 'prn') return undefined;
+  return TIMING[f].periodUnit === 'wk' ? TIMING[f].period * 168 : TIMING[f].period;
+}
+
+export type MedicationEntry = { name: string; dose?: string; frequency?: Frequency; startDay: string; startPrecision?: 'day' | 'month'; endDay?: string; note?: string };
+
+export function newMedication(pet: Reference<Patient>, guardian: Reference<RelatedPerson> | undefined, e: MedicationEntry, key: string): MedicationStatement {
+  const start = dayTimestamp(e.startDay);
+  if (e.startPrecision === 'month') start.precision = { url: SYS.datePrecision, valueCode: 'month' };
+  const end = e.endDay ? dayTimestamp(e.endDay) : undefined;
+  const finished = !!e.endDay && e.endDay < localInputValue().slice(0, 10);
+  return {
+    resourceType: 'MedicationStatement',
+    meta: ownerAppMeta(),
+    identifier: [{ system: SYS.record, value: key }],
+    status: finished ? 'completed' : 'active',
+    category: { coding: [{ system: SYS.medicationUse, code: 'treatment', display: 'Tratamento' }] },
+    medicationCodeableConcept: { text: e.name },
+    subject: pet,
+    effectivePeriod: { start: start.value, _start: { extension: [start.precision] }, ...(end ? { end: end.value, _end: { extension: [end.precision] } } : {}) },
+    dateAsserted: localTimestamp(),
+    ...(guardian ? { informationSource: guardian } : {}),
+    dosage: [{
+      ...(e.dose ? { text: e.dose } : {}),
+      ...(e.frequency === 'prn' ? { asNeededBoolean: true } : e.frequency ? { timing: { repeat: { frequency: 1, ...TIMING[e.frequency] } } } : {}),
+    }],
+    ...(e.note ? { note: [{ text: e.note }] } : {}),
+  } as MedicationStatement;
+}
+
+/** "Dei agora": one dose given by the owner, linked to the medication statement. */
+export function newDoseGiven(m: MedicationStatement, guardian: Reference<RelatedPerson> | undefined, timestamp: string, key: string): MedicationAdministration {
+  return {
+    resourceType: 'MedicationAdministration',
+    meta: ownerAppMeta(),
+    identifier: [{ system: SYS.record, value: key }],
+    status: 'completed',
+    medicationCodeableConcept: m.medicationCodeableConcept,
+    subject: m.subject,
+    effectiveDateTime: timestamp,
+    supportingInformation: [{ reference: `MedicationStatement/${m.id}` }],
+    ...(guardian ? { performer: [{ actor: guardian }] } : {}),
+    ...(m.dosage?.[0]?.text ? { dosage: { text: m.dosage[0].text } } : {}),
+  } as MedicationAdministration;
+}
+
+export const administrationOf = (a: MedicationAdministration) => a.supportingInformation?.find((s) => s.reference?.startsWith('MedicationStatement/'))?.reference;
+
+/** "2 h", "35 min", "3 dias" — compact elapsed time for doses. */
+export function hoursAgo(hours: number): string {
+  if (hours < 1) return t.time.minutes(Math.max(1, Math.round(hours * 60)));
+  if (hours < 48) return t.time.hours(Math.round(hours));
+  return t.time.days(Math.round(hours / 24));
+}

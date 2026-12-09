@@ -36,6 +36,7 @@ npm run summary -- --pet "Nome"    # um pet
 npm run extra-weights -- ~/Downloads/pets.csv [--apply]   # pesos das colunas sem título depois do peso (pontual)
 npm run account -- --apply                                # troca e-mail/senha do tutor (ver src/account.ts)
 npm run migrate-timestamps [-- --apply]                   # converte datas antigas (só dia/mês/ano) para timestamp + precisão
+npm run migrate-next-dose [-- --apply]                    # move a próxima dose das vacinas da extensão para ImmunizationRecommendation
 ```
 
 ## Perfis
@@ -64,6 +65,11 @@ No celular, com o app Tailscale conectado: `https://<máquina>.<tailnet>.ts.net:
 
 ## Datas
 Toda data gravada é um timestamp completo (`2021-07-01T12:00:00-03:00`). Quando a origem só tem parte da data (a planilha costuma ter só mês/ano), o que falta é preenchido (dia/mês → 01, hora → 12:00) e o elemento ganha a extensão `date-precision` (`year`, `month` ou `day`). Sem a extensão, a data é exata. A exibição (PDF, app) respeita a precisão e nunca mostra a hora; o gráfico usa o timestamp. `Patient.birthDate` é exceção (tipo `date` do FHIR). Código em `src/dates.ts`.
+
+## Próxima dose
+- **Vacinas:** um `ImmunizationRecommendation` por dose aplicada (`identifier` = `recordKey(['proxima-dose', <id da Immunization>])`), com `forecastStatus` `due`, `dateCriterion` LOINC 30980-7 (*Date vaccine due*) e `supportingImmunization` apontando para a dose. Mesmas tags de origem/canal da `Immunization`.
+- **Antiparasitários (`MedicationStatement`):** ainda usam a extensão provisória `next-dose-due`.
+- `npm run migrate-next-dose` migra as vacinas antigas (dry-run por padrão; reversível pelo histórico).
 
 ## Código
 Código em inglês; textos de saída e do PDF em português. Strings que viram dado gravado (URIs de `SYS`, códigos do catálogo, nomes legados de campo e prefixos que entram nos hashes, como `'peso'` e `'planilha-peso-avulso'`) **não** podem ser traduzidas.

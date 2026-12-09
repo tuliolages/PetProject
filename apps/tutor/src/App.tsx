@@ -4,6 +4,15 @@ import { DataProvider, activeOwner, clearSnapshot, readSnapshot, useData } from 
 import { t } from './i18n';
 import { PetList } from './PetList';
 import { PetRecord } from './PetRecord';
+import { AddMenu, FLOW_KINDS, type FlowKind } from './flows/AddMenu';
+import { CareForm } from './flows/CareForm';
+import { FoodForm } from './flows/FoodForm';
+import { MedicationForm } from './flows/MedicationForm';
+import { WeightForm } from './flows/WeightForm';
+import { FoodHistory } from './history/FoodHistory';
+import { WeightHistory } from './history/WeightHistory';
+import { petPath } from './nav';
+import { usePetData } from './petData';
 import { SignIn } from './SignIn';
 
 /** Hash routes (#/ and #/pet/<id>) work on any static server. */
@@ -39,20 +48,52 @@ export function App() {
   );
 }
 
+type Route =
+  | { page: 'list' }
+  | { page: 'record' | 'add'; petId: string }
+  | { page: 'flow'; petId: string; kind: FlowKind }
+  | { page: 'history'; petId: string; kind: 'weight' | 'food' };
+
+function parseRoute(route: string): Route {
+  const m = route.match(/^\/pet\/([\w-]+)(?:\/(add|history)(?:\/([\w-]+))?)?$/);
+  if (!m) return { page: 'list' };
+  const [, petId, section, kind] = m;
+  if (section === 'add' && kind && (FLOW_KINDS as readonly string[]).includes(kind)) return { page: 'flow', petId, kind: kind as FlowKind };
+  if (section === 'add') return { page: 'add', petId };
+  if (section === 'history' && (kind === 'weight' || kind === 'food')) return { page: 'history', petId, kind };
+  return { page: 'record', petId };
+}
+
 function Shell({ onSignOut }: { onSignOut: () => void }) {
-  const route = useRoute();
-  const petId = route.match(/^\/pet\/([\w-]+)$/)?.[1];
+  const route = parseRoute(useRoute());
+  // Back goes one level up: sub-screens return to the pet record, the record returns to the list.
+  const back = route.page === 'list' ? undefined : route.page === 'record' ? '/' : petPath(route.petId);
   return (
     <>
       <header className="top-bar">
-        {petId ? <a href="#/" className="back" aria-label={t.app.backLabel}>{t.app.back}</a> : <span className="brand">{t.app.title}</span>}
+        {back ? <a href={`#${back}`} className="back" aria-label={t.app.backLabel}>{route.page === 'record' ? t.app.back : t.app.backToPet}</a> : <span className="brand">{t.app.title}</span>}
         <button className="link" onClick={onSignOut}>{t.app.signOut}</button>
       </header>
       <OfflineBanner />
-      <main>{petId ? <PetRecord id={petId} /> : <PetList />}</main>
+      <main>{route.page === 'list' ? <PetList /> : <PetPage route={route} />}</main>
       <footer className="version">{t.app.version(__APP_VERSION__, __GIT_SHA__)}</footer>
     </>
   );
+}
+
+function PetPage({ route }: { route: Exclude<Route, { page: 'list' }> }) {
+  const { data, loading } = usePetData(route.petId);
+  if (!data) return loading ? <div className="loading">{t.pet.loading}</div> : <p className="empty">{t.pet.notFound}</p>;
+  switch (route.page) {
+    case 'record': return <PetRecord data={data} />;
+    case 'add': return <AddMenu pet={data.pet} />;
+    case 'history': return route.kind === 'weight' ? <WeightHistory data={data} /> : <FoodHistory data={data} />;
+    case 'flow':
+      if (route.kind === 'weight') return <WeightForm pet={data.pet} />;
+      if (route.kind === 'food') return <FoodForm pet={data.pet} />;
+      if (route.kind === 'medication') return <MedicationForm pet={data.pet} />;
+      return <CareForm pet={data.pet} kind={route.kind} />;
+  }
 }
 
 function OfflineBanner() {

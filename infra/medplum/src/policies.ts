@@ -13,7 +13,9 @@ export const OWNER_POLICY_NAME = 'petproject-tutor';
 
 export const CLINICAL_TYPES = [
   'Immunization',
+  'ImmunizationRecommendation',
   'Observation',
+  'MedicationAdministration',
   'MedicationStatement',
   'AllergyIntolerance',
   'Condition',

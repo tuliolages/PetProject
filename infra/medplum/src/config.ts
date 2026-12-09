@@ -19,6 +19,8 @@ export const SYS = {
   guardianshipRole: `${NS}/CodeSystem/tutela-role`,
   /** Precision of a dateTime whose source was partial: year | month | day (absent = exact). See dates.ts. */
   datePrecision: `${NS}/StructureDefinition/date-precision`,
+  /** Provisional next-dose extension. Vaccines moved to ImmunizationRecommendation (migrate-next-dose.ts); parasite control still uses it. */
+  nextDoseDue: `${NS}/StructureDefinition/next-dose-due`,
 } as const;
 
 export const PATIENT_ANIMAL = 'http://hl7.org/fhir/StructureDefinition/patient-animal';
