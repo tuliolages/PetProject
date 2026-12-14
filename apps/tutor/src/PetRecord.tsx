@@ -1,11 +1,12 @@
 import type { Immunization, ImmunizationRecommendation, MedicationStatement } from '@medplum/fhirtypes';
 import { Medications } from './Medications';
+import { KeyStatus } from './KeyStatus';
 import { useState } from 'react';
 import { Avatar } from './Avatar';
 import { dueOf } from './attention';
 import {
   age, animalInfo, birthDateEstimated, coatColor, dated, formatDate, formatKg, petName, sexLabel, timeAgo,
-  weighInDate, weightKg,
+  speciesOf, weighInDate, weightKg,
 } from './fhir';
 import { FoodList, FoodPreferences } from './FoodSummary';
 import { WeightRows, weightPoints } from './history/WeightHistory';
@@ -49,6 +50,7 @@ export function PetRecord({ data }: { data: PetData }) {
           <p>{[species, sexLabel(pet), neuterStatus].filter(Boolean).join(' · ')}</p>
         </div>
       </div>
+      <KeyStatus data={data} isCat={speciesOf(pet) === 'cat'} />
 
       <dl className="facts">
         <div>
@@ -137,6 +139,8 @@ export function PetRecord({ data }: { data: PetData }) {
             ))}
           </ul>
         ) : <p className="empty">{t.sections.noTests}</p>}
+        {/* Latest result per exam on the record; older ones behind "Ver tudo". */}
+        {data.tests.length > latestPerConcept(data.tests, (o) => o.code).length && <SeeAll id={id} sub="/history/tests" count={data.tests.length} />}
       </Section>
 
       <Section title={t.sections.conditions}>

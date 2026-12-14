@@ -105,6 +105,20 @@ export const ptBR = {
     } as Record<string, string>,
     confirmMarkError: (food: string, date: string) => `Marcar "${food}" em ${date} como erro? Some do histórico, mas continua guardado.`,
   },
+  keyStatus: {
+    label: 'Situação',
+    results: { positive: 'Positivo', negative: 'Negativo' } as Record<string, string>,
+    notTested: 'não testado',
+    allergy: 'Alergia:',
+    flag: (test: string) => `${test}+`,
+  },
+  settings: {
+    title: 'Configurações',
+    theme: 'Aparência',
+    themes: { system: 'Seguir o sistema', light: 'Claro', dark: 'Escuro' } as Record<string, string>,
+    systemHint: 'Usa o modo claro ou escuro configurado no aparelho.',
+    deviceOnly: 'Vale só para este aparelho.',
+  },
   add: {
     title: 'Registrar',
     button: '+ Registrar',
@@ -184,8 +198,8 @@ export const ptBR = {
     lastDose: 'Última dose',
     parasiteControl: 'Antiparasitários',
     noParasiteControl: 'Nenhum antiparasitário registrado.',
-    tests: 'Testes',
-    noTests: 'Nenhum teste registrado.',
+    tests: 'Exames',
+    noTests: 'Nenhum exame registrado.',
     noDate: 'sem data',
   },
   origin: {

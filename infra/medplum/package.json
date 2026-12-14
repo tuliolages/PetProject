@@ -11,6 +11,7 @@
     "migrate-timestamps": "node --experimental-strip-types src/migrate-timestamps.ts",
     "migrate-next-dose": "node --experimental-strip-types src/migrate-next-dose.ts",
     "summary": "node --experimental-strip-types src/summary.ts",
+    "death": "node --experimental-strip-types src/death.ts",
     "test": "node --experimental-strip-types --test src/*.test.ts"
   },
   "dependencies": {

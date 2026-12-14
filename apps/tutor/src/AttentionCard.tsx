@@ -5,7 +5,8 @@ import { formatDate, hoursAgo, petName } from './fhir';
 import { t } from './i18n';
 import { petPath } from './nav';
 
-const PREVIEW = 5;
+/** Phones show fewer items so the pet list stays near the top. */
+const preview = () => (window.matchMedia('(min-width: 900px)').matches ? 8 : 3);
 
 /** Home-screen summary of what needs action across all pets. */
 export function AttentionCard() {
@@ -14,7 +15,7 @@ export function AttentionCard() {
   const items = useMemo(() => (snapshot ? attentionItems(snapshot) : []), [snapshot]);
   if (!items.length) return null;
   const overdue = items.filter((i) => i.kind === 'dose' || i.due.status === 'overdue').length;
-  const shown = showAll ? items : items.slice(0, PREVIEW);
+  const shown = showAll ? items : items.slice(0, preview());
   return (
     <section className="card attention">
       <h2>{t.attention.title}</h2>
@@ -35,7 +36,7 @@ export function AttentionCard() {
           </li>
         ))}
       </ul>
-      {items.length > PREVIEW && !showAll && <button className="link" onClick={() => setShowAll(true)}>{t.history.seeAll(items.length)}</button>}
+      {items.length > preview() && !showAll && <button className="link" onClick={() => setShowAll(true)}>{t.history.seeAll(items.length)}</button>}
     </section>
   );
 }

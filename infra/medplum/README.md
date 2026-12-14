@@ -71,5 +71,11 @@ Toda data gravada é um timestamp completo (`2021-07-01T12:00:00-03:00`). Quando
 - **Antiparasitários (`MedicationStatement`):** ainda usam a extensão provisória `next-dose-due`.
 - `npm run migrate-next-dose` migra as vacinas antigas (dry-run por padrão; reversível pelo histórico).
 
+## Óbito
+- **Data:** `Patient.deceasedDateTime` (timestamp completo + `date-precision`). Não precisa de recurso novo.
+- **Descrição (opcional):** um `Observation` por pet, LOINC 69453-9 (*Cause of death*), `valueString`, `effectiveDateTime` = data do óbito, `identifier` = `recordKey(['obito', <id do pet>])`.
+- `npm run death -- "<pet>" --date AAAA-MM-DD [--note "..."]` (dry-run por padrão; `--apply` grava). `--undo --apply` desfaz: tira a data e marca a descrição como `entered-in-error`.
+- O app do tutor esconde pets falecidos da lista e do card "Atenção". A ficha continua acessível pelo link direto.
+
 ## Código
 Código em inglês; textos de saída e do PDF em português. Strings que viram dado gravado (URIs de `SYS`, códigos do catálogo, nomes legados de campo e prefixos que entram nos hashes, como `'peso'` e `'planilha-peso-avulso'`) **não** podem ser traduzidas.

@@ -287,6 +287,9 @@ export const customFoodCode = (name: string): string => `custom-${normalize(name
 
 // ---------- vaccines and parasite control (owner copies them from the vaccination card) ----------
 
+/** Recorded as deceased (Patient.deceasedDateTime or deceasedBoolean). Hidden from the list and attention by default. */
+export const isDeceased = (p: Patient): boolean => Boolean(p.deceasedDateTime) || p.deceasedBoolean === true;
+
 export function speciesOf(p: Patient): Species | undefined {
   const ext = p.extension?.find((e) => e.url === PATIENT_ANIMAL)?.extension?.find((e) => e.url === 'species');
   const code = ext?.valueCodeableConcept?.coding?.find((c) => SPECIES_SNOMED[c.code ?? ''])?.code;
@@ -477,3 +480,17 @@ export function hoursAgo(hours: number): string {
   if (hours < 48) return t.time.hours(Math.round(hours));
   return t.time.days(Math.round(hours / 24));
 }
+
+// ---------- key status (FIV/FeLV and other long-term facts shown on top of the record) ----------
+
+const SNOMED_RESULT: Record<string, 'positive' | 'negative'> = { '10828004': 'positive', '260385009': 'negative' };
+
+export function testResult(o: Observation): 'positive' | 'negative' | undefined {
+  const code = o.valueCodeableConcept?.coding?.find((c) => SNOMED_RESULT[c.code ?? ''])?.code;
+  return code ? SNOMED_RESULT[code] : undefined;
+}
+
+/** Retroviral screening tests that should always be visible for cats (catalog codes, stored data). */
+export const KEY_TESTS = [{ code: 'teste-fiv', short: 'FIV' }, { code: 'teste-felv', short: 'FeLV' }] as const;
+
+export const testCode = (o: Observation) => o.code?.coding?.find((c) => c.system === SYS.catalog)?.code;

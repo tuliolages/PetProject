@@ -4,7 +4,7 @@
  */
 import type { Immunization, ImmunizationRecommendation, MedicationAdministration, MedicationStatement, Patient } from '@medplum/fhirtypes';
 import type { Snapshot } from './data';
-import { administrationOf, instant, intervalHours, isTreatment, nextDose, type Dated } from './fhir';
+import { administrationOf, instant, intervalHours, isDeceased, isTreatment, nextDose, type Dated } from './fhir';
 import { conceptLabel, latestPerConcept, newestFirst } from './petData';
 
 export const DUE_SOON_DAYS = 30;
@@ -41,7 +41,7 @@ export type AttentionItem =
 /** Overdue and due-soon items across all pets, most urgent first. */
 export function attentionItems(snapshot: Snapshot, now = Date.now()): AttentionItem[] {
   const items: AttentionItem[] = [];
-  for (const pet of snapshot.pets) {
+  for (const pet of snapshot.pets.filter((p) => !isDeceased(p))) {
     const ref = `Patient/${pet.id}`;
     const vaccines = newestFirst(snapshot.vaccines.filter((v) => v.patient?.reference === ref), (v) => v.occurrenceDateTime);
     for (const { latest } of latestPerConcept(vaccines, (v) => v.vaccineCode)) {

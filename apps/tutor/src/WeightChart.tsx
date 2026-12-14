@@ -3,10 +3,13 @@ import { formatDate, formatKg, instant } from './fhir';
 
 export type WeightPoint = { date: string; kg: number };
 
+/** Only the most recent weigh-ins are plotted; the full list stays in the rows below. */
+export const CHART_POINTS = 6;
+
 /** Plain SVG line chart (no library). The X axis is proportional to time. */
 export function WeightChart({ points }: { points: WeightPoint[] }) {
   if (points.length < 2) return <p className="hint">{t.weight.chartHint}</p>;
-  const sorted = [...points].sort((a, b) => instant(a.date) - instant(b.date));
+  const sorted = [...points].sort((a, b) => instant(a.date) - instant(b.date)).slice(-CHART_POINTS);
   const W = 340, H = 170, pad = { left: 38, right: 12, top: 12, bottom: 26 };
   const times = sorted.map((p) => instant(p.date));
   const t0 = Math.min(...times), t1 = Math.max(...times);

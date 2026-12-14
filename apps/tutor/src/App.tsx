@@ -4,12 +4,14 @@ import { DataProvider, activeOwner, clearSnapshot, readSnapshot, useData } from 
 import { t } from './i18n';
 import { PetList } from './PetList';
 import { PetRecord } from './PetRecord';
+import { Settings } from './Settings';
 import { AddMenu, FLOW_KINDS, type FlowKind } from './flows/AddMenu';
 import { CareForm } from './flows/CareForm';
 import { FoodForm } from './flows/FoodForm';
 import { MedicationForm } from './flows/MedicationForm';
 import { WeightForm } from './flows/WeightForm';
 import { FoodHistory } from './history/FoodHistory';
+import { TestHistory } from './history/TestHistory';
 import { WeightHistory } from './history/WeightHistory';
 import { petPath } from './nav';
 import { usePetData } from './petData';
@@ -50,44 +52,51 @@ export function App() {
 
 type Route =
   | { page: 'list' }
+  | { page: 'settings' }
   | { page: 'record' | 'add'; petId: string }
   | { page: 'flow'; petId: string; kind: FlowKind }
-  | { page: 'history'; petId: string; kind: 'weight' | 'food' };
+  | { page: 'history'; petId: string; kind: 'weight' | 'food' | 'tests' };
 
 function parseRoute(route: string): Route {
+  if (route === '/settings') return { page: 'settings' };
   const m = route.match(/^\/pet\/([\w-]+)(?:\/(add|history)(?:\/([\w-]+))?)?$/);
   if (!m) return { page: 'list' };
   const [, petId, section, kind] = m;
   if (section === 'add' && kind && (FLOW_KINDS as readonly string[]).includes(kind)) return { page: 'flow', petId, kind: kind as FlowKind };
   if (section === 'add') return { page: 'add', petId };
-  if (section === 'history' && (kind === 'weight' || kind === 'food')) return { page: 'history', petId, kind };
+  if (section === 'history' && (kind === 'weight' || kind === 'food' || kind === 'tests')) return { page: 'history', petId, kind };
   return { page: 'record', petId };
 }
 
 function Shell({ onSignOut }: { onSignOut: () => void }) {
   const route = parseRoute(useRoute());
   // Back goes one level up: sub-screens return to the pet record, the record returns to the list.
-  const back = route.page === 'list' ? undefined : route.page === 'record' ? '/' : petPath(route.petId);
+  const back = route.page === 'list' ? undefined : route.page === 'record' || route.page === 'settings' ? '/' : petPath(route.petId);
   return (
     <>
       <header className="top-bar">
-        {back ? <a href={`#${back}`} className="back" aria-label={t.app.backLabel}>{route.page === 'record' ? t.app.back : t.app.backToPet}</a> : <span className="brand">{t.app.title}</span>}
-        <button className="link" onClick={onSignOut}>{t.app.signOut}</button>
+        {back ? <a href={`#${back}`} className="back" aria-label={t.app.backLabel}>{route.page === 'record' || route.page === 'settings' ? t.app.back : t.app.backToPet}</a> : <span className="brand">{t.app.title}</span>}
+        <span className="top-actions">
+          {route.page !== 'settings' && <a href="#/settings" className="gear" aria-label={t.settings.title} title={t.settings.title}>⚙︎</a>}
+          <button className="link" onClick={onSignOut}>{t.app.signOut}</button>
+        </span>
       </header>
       <OfflineBanner />
-      <main>{route.page === 'list' ? <PetList /> : <PetPage route={route} />}</main>
+      <main>{route.page === 'list' ? <PetList /> : route.page === 'settings' ? <Settings /> : <PetPage route={route} />}</main>
       <footer className="version">{t.app.version(__APP_VERSION__, __GIT_SHA__)}</footer>
     </>
   );
 }
 
-function PetPage({ route }: { route: Exclude<Route, { page: 'list' }> }) {
+function PetPage({ route }: { route: Exclude<Route, { page: 'list' | 'settings' }> }) {
   const { data, loading } = usePetData(route.petId);
   if (!data) return loading ? <div className="loading">{t.pet.loading}</div> : <p className="empty">{t.pet.notFound}</p>;
   switch (route.page) {
     case 'record': return <PetRecord data={data} />;
     case 'add': return <AddMenu pet={data.pet} />;
-    case 'history': return route.kind === 'weight' ? <WeightHistory data={data} /> : <FoodHistory data={data} />;
+    case 'history':
+      if (route.kind === 'weight') return <WeightHistory data={data} />;
+      return route.kind === 'food' ? <FoodHistory data={data} /> : <TestHistory data={data} />;
     case 'flow':
       if (route.kind === 'weight') return <WeightForm pet={data.pet} />;
       if (route.kind === 'food') return <FoodForm pet={data.pet} />;
