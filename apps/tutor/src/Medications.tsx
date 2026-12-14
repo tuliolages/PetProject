@@ -9,26 +9,26 @@ import {
 } from './fhir';
 import { t } from './i18n';
 import { conceptLabel } from './petData';
+import { isPending } from './outbox';
 import { OriginBadge, findGuardian } from './ui';
 
 /** Medications on the pet record: in use (with "Dei agora") and finished ones. */
 export function Medications({ pet, medications, doses }: { pet: Patient; medications: MedicationStatement[]; doses: MedicationAdministration[] }) {
   const medplum = useMedplum();
   const profile = useMedplumProfile();
-  const { status, refresh } = useData();
-  const offline = status === 'offline';
+  const { submit } = useData();
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string }>();
   const active = medications.filter((m) => m.status === 'active');
   const past = medications.filter((m) => m.status !== 'active');
 
-  async function run(id: string, action: () => Promise<unknown>, ok?: string) {
+  async function run(id: string, action: () => Promise<'sent' | 'queued'>, ok?: string) {
     setBusy(id);
     setMessage(undefined);
     try {
-      await action();
-      await refresh();
-      if (ok) setMessage({ kind: 'ok', text: ok });
+      const result = await action();
+      if (result === 'queued') setMessage({ kind: 'ok', text: t.outbox.queued });
+      else if (ok) setMessage({ kind: 'ok', text: ok });
     } catch (err) {
       setMessage({ kind: 'error', text: normalizeErrorString(err) });
     } finally {
@@ -43,15 +43,15 @@ export function Medications({ pet, medications, doses }: { pet: Patient; medicat
       // Same minute = same dose (protects against double taps).
       const key = await recordKey(['dose', m.id as string, keyTimestamp(timestamp)]);
       const guardian = await findGuardian(medplum, profile, pet);
-      await medplum.createResourceIfNoneExist(newDoseGiven(m, guardian && createReference(guardian), timestamp, key), `identifier=${SYS.record}|${key}`);
+      return submit({ kind: 'create', resource: newDoseGiven(m, guardian && createReference(guardian), timestamp, key), ifNoneExist: `identifier=${SYS.record}|${key}` });
     }, t.medication.doseSaved);
   }
 
   /** Stopping keeps the record: status "stopped" and an end date (reversible via history). */
   function stop(m: MedicationStatement) {
     if (!window.confirm(t.medication.stopConfirm(conceptLabel(m.medicationCodeableConcept)))) return;
-    void run(m.id as string, () => medplum.updateResource<MedicationStatement>({
-      ...m, status: 'stopped', effectivePeriod: { ...m.effectivePeriod, end: localTimestamp() },
+    void run(m.id as string, () => submit({
+      kind: 'update', resource: { ...m, status: 'stopped', effectivePeriod: { ...m.effectivePeriod, end: localTimestamp() } } as MedicationStatement,
     }));
   }
 
@@ -80,7 +80,7 @@ export function Medications({ pet, medications, doses }: { pet: Patient; medicat
                   </span>
                 </span>
                 <OriginBadge resource={m} />
-                {!offline && (
+                {!isPending(m) && (
                   <span className="medication-actions">
                     <button className="button small" disabled={busy === m.id} onClick={() => gaveNow(m)}>{busy === m.id ? t.medication.giving : t.medication.gaveNow}</button>
                     <button className="icon" onClick={() => stop(m)} aria-label={t.medication.stop} title={t.medication.stop}>⋯</button>

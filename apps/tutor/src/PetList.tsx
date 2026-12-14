@@ -8,7 +8,7 @@ import { age, animalInfo, formatKg, formatShortDate, isDeceased, normalize, petN
 import { t } from './i18n';
 
 type Row = { pet: Patient; weight?: Observation; lastVaccine?: string; positives: string[] };
-type SortBy = 'name' | 'age' | 'vaccine';
+type SortBy = 'name' | 'age' | 'vaccine' | 'heaviest' | 'lightest';
 
 /** Cards rendered per page; more are added as the list's end scrolls into view. */
 const PAGE = 20;
@@ -65,11 +65,19 @@ export function PetList() {
     const q = normalize(query);
     const filtered = q ? rows.filter((r) => normalize(petName(r.pet)).includes(q)) : rows;
     const byName = (a: Row, b: Row) => petName(a.pet).localeCompare(petName(b.pet), t.locale);
+    const byWeight = (a: Row, b: Row, dir: 1 | -1) => {
+      const ka = a.weight && weightKg(a.weight), kb = b.weight && weightKg(b.weight);
+      if (ka === undefined || kb === undefined) return ka === kb ? 0 : ka === undefined ? 1 : -1;
+      return dir * (ka - kb);
+    };
     const compare: Record<SortBy, (a: Row, b: Row) => number> = {
       name: byName,
       age: (a, b) => (a.pet.birthDate ?? '9999').localeCompare(b.pet.birthDate ?? '9999') || byName(a, b),
       // Oldest vaccine first: pets that may need attention come to the top.
       vaccine: (a, b) => (a.lastVaccine ?? '0000').localeCompare(b.lastVaccine ?? '0000') || byName(a, b),
+      // Latest weigh-in; pets never weighed go last in both directions.
+      heaviest: (a, b) => byWeight(a, b, -1) || byName(a, b),
+      lightest: (a, b) => byWeight(a, b, 1) || byName(a, b),
     };
     return [...filtered].sort(compare[sortBy]);
   }, [rows, query, sortBy]);
@@ -106,6 +114,8 @@ export function PetList() {
           <option value="name">{t.petList.sortByName}</option>
           <option value="age">{t.petList.sortByAge}</option>
           <option value="vaccine">{t.petList.sortByVaccine}</option>
+          <option value="heaviest">{t.petList.sortByHeaviest}</option>
+          <option value="lightest">{t.petList.sortByLightest}</option>
         </select>
       </div>
       {!visible.length && <p className="empty">{t.petList.empty}</p>}

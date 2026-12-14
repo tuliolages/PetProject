@@ -468,7 +468,8 @@ export function newDoseGiven(m: MedicationStatement, guardian: Reference<Related
     effectiveDateTime: timestamp,
     supportingInformation: [{ reference: `MedicationStatement/${m.id}` }],
     ...(guardian ? { performer: [{ actor: guardian }] } : {}),
-    ...(m.dosage?.[0]?.text ? { dosage: { text: m.dosage[0].text } } : {}),
+    // dosage needs a structured dose (mad-1); the free-text dose goes in a note.
+    ...(m.dosage?.[0]?.text ? { note: [{ text: `Dose: ${m.dosage[0].text}` }] } : {}),
   } as MedicationAdministration;
 }
 

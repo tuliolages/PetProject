@@ -3,7 +3,7 @@ import type { Patient } from '@medplum/fhirtypes';
 import { useMedplum, useMedplumProfile } from '@medplum/react-hooks';
 import { useState, type FormEvent } from 'react';
 import { useData } from '../data';
-import { SYS, careItemByCode, localInputValue, newNextDoseRecommendation, newParasiteControl, newVaccination, petName, recordKey, speciesOf, type CareEntry } from '../fhir';
+import { SYS, careItemByCode, localInputValue, newParasiteControl, newVaccination, petName, recordKey, speciesOf, type CareEntry } from '../fhir';
 import { t } from '../i18n';
 import { go, petPath } from '../nav';
 import { careItems } from '../preventive';
@@ -16,7 +16,7 @@ const OTHER = '__other__';
 export function CareForm({ pet, kind }: { pet: Patient; kind: 'vaccine' | 'parasite' }) {
   const medplum = useMedplum();
   const profile = useMedplumProfile();
-  const { refresh } = useData();
+  const { submit } = useData();
   const labels = kind === 'vaccine' ? t.care.vaccine : t.care.parasite;
   const items = careItems(kind, speciesOf(pet));
   const today = localInputValue().slice(0, 10);
@@ -48,18 +48,16 @@ export function CareForm({ pet, kind }: { pet: Patient; kind: 'vaccine' | 'paras
       // Same card line entered twice (same day, item and product) is not duplicated.
       const what = item?.code ?? `outro:${entry.otherName}`;
       const key = await recordKey([kind === 'vaccine' ? 'vacina' : 'antiparasitario', pet.id as string, day, what, entry.product ?? '']);
+      const ifNoneExist = `identifier=${SYS.record}|${key}`;
+      let result: 'sent' | 'queued';
       if (kind === 'vaccine') {
-        const imm = await medplum.createResourceIfNoneExist(newVaccination(createReference(pet), entry, key), `identifier=${SYS.record}|${key}`);
-        if (entry.nextDay) {
-          const recKey = await recordKey(['proxima-dose', imm.id as string]);
-          await medplum.createResourceIfNoneExist(newNextDoseRecommendation(imm, entry.nextDay, recKey), `identifier=${SYS.record}|${recKey}`);
-        }
+        // The next dose is created after the dose (it points to its server id), also when sent later.
+        result = await submit({ kind: 'vaccine', resource: newVaccination(createReference(pet), entry, key), ifNoneExist, nextDay: entry.nextDay });
       } else {
         const guardian = await findGuardian(medplum, profile, pet);
-        await medplum.createResourceIfNoneExist(newParasiteControl(createReference(pet), guardian && createReference(guardian), entry, key), `identifier=${SYS.record}|${key}`);
+        result = await submit({ kind: 'create', resource: newParasiteControl(createReference(pet), guardian && createReference(guardian), entry, key), ifNoneExist });
       }
-      await refresh();
-      go(petPath(pet.id as string), t.care.saved);
+      go(petPath(pet.id as string), result === 'queued' ? t.outbox.queued : t.care.saved);
     } catch (err) {
       setError(normalizeErrorString(err));
       setBusy(false);

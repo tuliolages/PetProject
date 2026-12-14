@@ -12,7 +12,7 @@ import { FlowShell } from './FlowShell';
 export function WeightForm({ pet }: { pet: Patient }) {
   const medplum = useMedplum();
   const profile = useMedplumProfile();
-  const { refresh } = useData();
+  const { submit } = useData();
   const [kg, setKg] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -29,9 +29,8 @@ export function WeightForm({ pet }: { pet: Patient }) {
       // 'peso' is part of the stored key format shared with the CLI; do not translate it.
       const key = await recordKey(['peso', pet.id as string, keyTimestamp(timestamp), String(value)]);
       const guardian = await findGuardian(medplum, profile, pet);
-      await medplum.createResourceIfNoneExist(newWeighIn(createReference(pet), guardian && createReference(guardian), value, timestamp, key), `identifier=${SYS.record}|${key}`);
-      await refresh();
-      go(petPath(pet.id as string), t.weight.saved);
+      const result = await submit({ kind: 'create', resource: newWeighIn(createReference(pet), guardian && createReference(guardian), value, timestamp, key), ifNoneExist: `identifier=${SYS.record}|${key}` });
+      go(petPath(pet.id as string), result === 'queued' ? t.outbox.queued : t.weight.saved);
     } catch (err) {
       setError(normalizeErrorString(err));
       setBusy(false);

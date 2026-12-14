@@ -1,6 +1,7 @@
 import { useMedplumContext } from '@medplum/react-hooks';
 import { useEffect, useState } from 'react';
 import { DataProvider, activeOwner, clearSnapshot, readSnapshot, useData } from './data';
+import { clearOutbox, readOutbox } from './outbox';
 import { t } from './i18n';
 import { PetList } from './PetList';
 import { PetRecord } from './PetRecord';
@@ -37,7 +38,10 @@ export function App() {
   if (!canOpen) return loading && owner ? <div className="loading">{t.app.loading}</div> : <SignIn />;
 
   async function signOut() {
+    const pending = owner ? readOutbox(owner).pending.length : 0;
+    if (pending && !window.confirm(t.outbox.signOutConfirm(pending))) return;
     clearSnapshot();
+    clearOutbox();
     await medplum.signOut().catch(() => undefined);
     window.location.hash = '/';
     window.location.reload();
@@ -82,6 +86,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
         </span>
       </header>
       <OfflineBanner />
+      <OutboxBanner />
       <main>{route.page === 'list' ? <PetList /> : route.page === 'settings' ? <Settings /> : <PetPage route={route} />}</main>
       <footer className="version">{t.app.version(__APP_VERSION__, __GIT_SHA__)}</footer>
     </>
@@ -103,6 +108,31 @@ function PetPage({ route }: { route: Exclude<Route, { page: 'list' | 'settings' 
       if (route.kind === 'medication') return <MedicationForm pet={data.pet} />;
       return <CareForm pet={data.pet} kind={route.kind} />;
   }
+}
+
+/** Queued records waiting for the server, and the ones it refused. */
+function OutboxBanner() {
+  const { pendingCount, failed, syncNow, discard } = useData();
+  const [sending, setSending] = useState(false);
+  if (!pendingCount && !failed.length) return null;
+  return (
+    <>
+      {pendingCount > 0 && (
+        <div className="offline-banner" role="status">
+          <span>{t.outbox.pending(pendingCount)}</span>
+          <button className="link" disabled={sending} onClick={() => { setSending(true); syncNow().finally(() => setSending(false)); }}>
+            {sending ? t.outbox.sending : t.outbox.sendNow}
+          </button>
+        </div>
+      )}
+      {failed.map((f) => (
+        <div key={f.id} className="offline-banner failed" role="alert">
+          <span>{t.outbox.failed(f.error)}</span>
+          <button className="link" onClick={() => window.confirm(t.outbox.discardConfirm) && discard(f.id)}>{t.outbox.discard}</button>
+        </div>
+      ))}
+    </>
+  );
 }
 
 function OfflineBanner() {

@@ -1,6 +1,5 @@
 import { normalizeErrorString } from '@medplum/core';
 import type { Observation } from '@medplum/fhirtypes';
-import { useMedplum } from '@medplum/react-hooks';
 import { useState } from 'react';
 import { useData } from '../data';
 import { effectiveDate, formatDate, formatKg, originOf, petName, weighInDate, weightKg } from '../fhir';
@@ -10,15 +9,13 @@ import { OriginBadge } from '../ui';
 import { WeightChart } from '../WeightChart';
 
 export function WeightRows({ weights, editable }: { weights: Observation[]; editable?: boolean }) {
-  const medplum = useMedplum();
-  const { status, refresh } = useData();
+  const { submit } = useData();
   const [error, setError] = useState<string>();
   /** Soft delete: entered-in-error keeps the record (and its history) but hides it. */
   async function markError(o: Observation) {
     if (!window.confirm(t.weight.confirmMarkError(formatKg(weightKg(o)), formatDate(weighInDate(o), true)))) return;
     try {
-      await medplum.updateResource<Observation>({ ...o, status: 'entered-in-error' });
-      await refresh();
+      await submit({ kind: 'update', resource: { ...o, status: 'entered-in-error' } as Observation });
     } catch (err) {
       setError(normalizeErrorString(err));
     }
@@ -37,7 +34,7 @@ export function WeightRows({ weights, editable }: { weights: Observation[]; edit
               </small>
             </span>
             <OriginBadge resource={o} />
-            {editable && originOf(o) !== 'vet' && status !== 'offline' && (
+            {editable && originOf(o) !== 'vet' && (
               <button className="icon" onClick={() => markError(o)} aria-label={t.weight.markError} title={t.weight.markError}>⋯</button>
             )}
           </li>

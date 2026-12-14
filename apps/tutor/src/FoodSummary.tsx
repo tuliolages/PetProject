@@ -1,6 +1,5 @@
 import { normalizeErrorString } from '@medplum/core';
 import type { Observation } from '@medplum/fhirtypes';
-import { useMedplum } from '@medplum/react-hooks';
 import { useMemo, useState } from 'react';
 import { useData } from './data';
 import { formatDate, readIntake } from './fhir';
@@ -44,14 +43,12 @@ export function FoodPreferences({ intakes, top = 5 }: { intakes: Observation[]; 
 
 /** List of food records; with `editable`, each row can be marked as error (soft delete). */
 export function FoodList({ intakes, editable }: { intakes: Observation[]; editable?: boolean }) {
-  const medplum = useMedplum();
-  const { status, refresh } = useData();
+  const { submit } = useData();
   const [error, setError] = useState<string>();
   async function markError(o: Observation, name: string) {
     if (!window.confirm(t.food.confirmMarkError(name, formatDate(o.effectiveDateTime, true)))) return;
     try {
-      await medplum.updateResource<Observation>({ ...o, status: 'entered-in-error' });
-      await refresh();
+      await submit({ kind: 'update', resource: { ...o, status: 'entered-in-error' } as Observation });
     } catch (err) {
       setError(normalizeErrorString(err));
     }
@@ -73,7 +70,7 @@ export function FoodList({ intakes, editable }: { intakes: Observation[]; editab
                 </small>
               </span>
               <OriginBadge resource={o} />
-              {editable && status !== 'offline' && <button className="icon" onClick={() => markError(o, i.food.name)} aria-label={t.weight.markError} title={t.weight.markError}>⋯</button>}
+              {editable && <button className="icon" onClick={() => markError(o, i.food.name)} aria-label={t.weight.markError} title={t.weight.markError}>⋯</button>}
             </li>
           );
         })}

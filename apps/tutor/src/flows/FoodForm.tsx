@@ -19,7 +19,7 @@ const optionValue = (custom: boolean, code: string) => `${custom ? 'c' : 'k'}:${
 export function FoodForm({ pet }: { pet: Patient }) {
   const medplum = useMedplum();
   const profile = useMedplumProfile();
-  const { snapshot, refresh } = useData();
+  const { snapshot, submit } = useData();
   const [choice, setChoice] = useState('');
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<FoodType>('sachet');
@@ -60,12 +60,12 @@ export function FoodForm({ pet }: { pet: Patient }) {
       const timestamp = localTimestamp();
       const key = await recordKey(['alimento', pet.id as string, keyTimestamp(timestamp), custom ? FOOD.ownerFood : FOOD.catalog, food.code]);
       const guardian = await findGuardian(medplum, profile, pet);
-      await medplum.createResourceIfNoneExist(
-        newFoodIntake(createReference(pet), guardian && createReference(guardian), { food, custom, amount: parsedAmount, acceptance }, timestamp, key),
-        `identifier=${SYS.record}|${key}`
-      );
-      await refresh();
-      go(petPath(pet.id as string), t.food.saved);
+      const result = await submit({
+        kind: 'create',
+        resource: newFoodIntake(createReference(pet), guardian && createReference(guardian), { food, custom, amount: parsedAmount, acceptance }, timestamp, key),
+        ifNoneExist: `identifier=${SYS.record}|${key}`,
+      });
+      go(petPath(pet.id as string), result === 'queued' ? t.outbox.queued : t.food.saved);
     } catch (err) {
       setError(normalizeErrorString(err));
       setBusy(false);

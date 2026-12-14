@@ -140,6 +140,8 @@ abbr { text-decoration: none; cursor: help; }
   padding: 8px 16px; background: var(--warn-bg); color: var(--warn-text); font-size: .85rem; border-bottom: 1px solid var(--warn-line);
 }
 .offline-banner .link { color: var(--warn-text); font-weight: 600; text-decoration: underline; padding: 4px 0; }
+.offline-banner.failed { background: var(--danger-soft); }
+.badge.pending { background: var(--warn-bg); color: var(--warn-text); border: 1px dashed var(--warn-line); }
 
 .password-field { position: relative; display: block; }
 .password-field input { padding-right: 48px; }

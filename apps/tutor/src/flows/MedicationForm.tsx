@@ -13,7 +13,7 @@ import { FlowShell } from './FlowShell';
 export function MedicationForm({ pet }: { pet: Patient }) {
   const medplum = useMedplum();
   const profile = useMedplumProfile();
-  const { snapshot, refresh } = useData();
+  const { snapshot, submit } = useData();
   const today = localInputValue().slice(0, 10);
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
@@ -45,9 +45,8 @@ export function MedicationForm({ pet }: { pet: Patient }) {
         name: n, dose: dose.trim() || undefined, frequency: frequency || undefined, startDay,
         endDay: !ongoing && endDay ? endDay : undefined, note: note.trim() || undefined,
       }, key);
-      await medplum.createResourceIfNoneExist(resource, `identifier=${SYS.record}|${key}`);
-      await refresh();
-      go(petPath(pet.id as string), t.medication.saved);
+      const result = await submit({ kind: 'create', resource, ifNoneExist: `identifier=${SYS.record}|${key}` });
+      go(petPath(pet.id as string), result === 'queued' ? t.outbox.queued : t.medication.saved);
     } catch (err) {
       setError(normalizeErrorString(err));
       setBusy(false);
