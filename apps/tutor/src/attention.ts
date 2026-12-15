@@ -5,7 +5,7 @@
 import type { Immunization, ImmunizationRecommendation, MedicationAdministration, MedicationStatement, Patient } from '@medplum/fhirtypes';
 import type { Snapshot } from './data';
 import { administrationOf, instant, intervalHours, isDeceased, isTreatment, nextDose, type Dated } from './fhir';
-import { conceptLabel, latestPerConcept, newestFirst } from './petData';
+import { conceptLabel, latestPerConcept, latestPerCoverage, newestFirst } from './petData';
 
 export const DUE_SOON_DAYS = 30;
 const DAY = 86_400_000;
@@ -50,9 +50,9 @@ export function attentionItems(snapshot: Snapshot, now = Date.now()): AttentionI
     }
     const statements = snapshot.parasiteControl.filter((m) => m.subject?.reference === ref);
     const parasite = newestFirst(statements.filter((m) => !isTreatment(m)), (m) => m.effectiveDateTime);
-    for (const { latest } of latestPerConcept(parasite, (m) => m.medicationCodeableConcept)) {
+    for (const { latest, label } of latestPerCoverage(parasite)) {
       const due = dueOf(latest, [], now);
-      if (due && due.status !== 'later') items.push({ pet, kind: 'parasite', label: conceptLabel(latest.medicationCodeableConcept), due, urgency: due.days });
+      if (due && due.status !== 'later') items.push({ pet, kind: 'parasite', label, due, urgency: due.days });
     }
     for (const m of statements.filter(isTreatment)) {
       const s = doseStatus(m, snapshot.doses, now);

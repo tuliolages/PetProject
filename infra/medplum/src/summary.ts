@@ -117,9 +117,12 @@ function buildDocument(pet: Patient, resources: Resource[]): object {
   const meds = ofType<MedicationStatement>('MedicationStatement');
   const latestMeds = new Map<string, MedicationStatement>();
   for (const s of meds) {
-    const k = s.medicationCodeableConcept?.coding?.[0]?.code ?? s.medicationCodeableConcept?.text ?? '?';
-    const current = latestMeds.get(k);
-    if (!current || (s.effectiveDateTime ?? '') > (current.effectiveDateTime ?? '')) latestMeds.set(k, s);
+    // One product may cover several things (worms + fleas): one coding each.
+    const codes = s.medicationCodeableConcept?.coding?.map((c) => c.code ?? '?') ?? [];
+    for (const k of codes.length ? codes : [s.medicationCodeableConcept?.text ?? '?']) {
+      const current = latestMeds.get(k);
+      if (!current || (s.effectiveDateTime ?? '') > (current.effectiveDateTime ?? '')) latestMeds.set(k, s);
+    }
   }
 
   const obs = ofType<Observation>('Observation');
@@ -185,7 +188,7 @@ function buildDocument(pet: Patient, resources: Resource[]): object {
 
       section('Antiparasitários'),
       latestMeds.size
-        ? table(['Tipo', 'Última aplicação', 'Origem'], [...latestMeds.values()].map((s) => [s.medicationCodeableConcept?.text ?? '—', formatDate(s.effectiveDateTime, precisionOf(s, 'effectiveDateTime')), originLabel(s)]), ['*', 90, 90])
+        ? table(['Tipo', 'Última aplicação', 'Origem'], [...new Set(latestMeds.values())].map((s) => [s.medicationCodeableConcept?.text ?? '—', formatDate(s.effectiveDateTime, precisionOf(s, 'effectiveDateTime')), originLabel(s)]), ['*', 90, 90])
         : empty('Nenhum antiparasitário registrado.'),
 
       section('Testes'),

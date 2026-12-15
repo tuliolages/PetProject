@@ -12,7 +12,7 @@ import { FoodList, FoodPreferences } from './FoodSummary';
 import { WeightRows, weightPoints } from './history/WeightHistory';
 import { t } from './i18n';
 import { petPath, takeFlash } from './nav';
-import { conceptLabel, latestPerConcept, type PetData } from './petData';
+import { conceptLabel, latestPerConcept, latestPerCoverage, type PetData } from './petData';
 import { OriginBadge, Section } from './ui';
 import { WeightChart } from './WeightChart';
 
@@ -111,10 +111,10 @@ export function PetRecord({ data }: { data: PetData }) {
       <Section title={t.sections.parasiteControl}>
         {data.parasiteControl.length ? (
           <ul className="rows">
-            {latestPerConcept(data.parasiteControl, (m) => m.medicationCodeableConcept).map(({ latest }) => (
+            {latestPerCoverage(data.parasiteControl).map(({ latest, label }) => (
               <li key={latest.id}>
                 <span className="main">
-                  {conceptLabel(latest.medicationCodeableConcept)}
+                  {label}
                   <small>{formatDate(dated(latest, 'effectiveDateTime'))} · {timeAgo(dated(latest, 'effectiveDateTime'))}</small>
                   <NextDose resource={latest} />
                 </span>

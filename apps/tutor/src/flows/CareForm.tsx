@@ -1,11 +1,12 @@
 import { createReference, normalizeErrorString } from '@medplum/core';
 import type { Patient } from '@medplum/fhirtypes';
 import { useMedplum, useMedplumProfile } from '@medplum/react-hooks';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useData } from '../data';
-import { SYS, careItemByCode, localInputValue, newParasiteControl, newVaccination, petName, recordKey, speciesOf, type CareEntry } from '../fhir';
+import { SYS, localInputValue, newParasiteControl, newVaccination, petName, recordKey, speciesOf, type CareEntry } from '../fhir';
 import { t } from '../i18n';
 import { go, petPath } from '../nav';
+import { knownProducts } from '../petData';
 import { careItems } from '../preventive';
 import { findGuardian } from '../ui';
 import { FlowShell } from './FlowShell';
@@ -16,12 +17,19 @@ const OTHER = '__other__';
 export function CareForm({ pet, kind }: { pet: Patient; kind: 'vaccine' | 'parasite' }) {
   const medplum = useMedplum();
   const profile = useMedplumProfile();
-  const { submit } = useData();
+  const { snapshot, submit } = useData();
   const labels = kind === 'vaccine' ? t.care.vaccine : t.care.parasite;
   const items = careItems(kind, speciesOf(pet));
   const today = localInputValue().slice(0, 10);
 
-  const [code, setCode] = useState(items.length === 1 ? items[0].code : '');
+  // A vaccine is one item; one parasite-control product may cover several.
+  const [codes, setCodes] = useState<string[]>(items.length === 1 ? [items[0].code] : []);
+  const [touched, setTouched] = useState(false);
+  const toggle = (c: string) => {
+    setTouched(true);
+    setCodes((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c]));
+  };
+  const products = useMemo(() => knownProducts(snapshot, kind), [snapshot, kind]);
   const [otherName, setOtherName] = useState('');
   const [day, setDay] = useState(today);
   const [nextDay, setNextDay] = useState('');
@@ -32,21 +40,39 @@ export function CareForm({ pet, kind }: { pet: Patient; kind: 'vaccine' | 'paras
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
+  /** A parasite-control product used before brings what it covers, unless the owner already chose. */
+  function changeProduct(value: string) {
+    setProduct(value);
+    if (kind !== 'parasite' || touched) return;
+    const known = products.find((p) => p.name.toLowerCase() === value.trim().toLowerCase());
+    setCodes(known ? known.codes.filter((c) => items.some((i) => i.code === c)) : []);
+  }
+
+  const productField = (
+    <label>
+      {labels.product}
+      <input value={product} onChange={(e) => changeProduct(e.target.value)} placeholder={labels.productPlaceholder} list="known-products" autoComplete="off" />
+      <datalist id="known-products">{products.map((p) => <option key={p.name} value={p.name} />)}</datalist>
+    </label>
+  );
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const item = code === OTHER ? undefined : careItemByCode(code);
-    if (!item && !otherName.trim()) return setError(labels.pick);
+    // Catalog order, so the same choices always give the same record key.
+    const picked = items.filter((i) => codes.includes(i.code));
+    const other = codes.includes(OTHER) ? otherName.trim() : '';
+    if (!picked.length && !other) return setError(labels.pick);
     if (!day || day > today) return setError(t.care.futureDate);
     if (nextDay && nextDay <= day) return setError(t.care.nextBeforeDay);
     const entry: CareEntry = {
-      item, otherName: otherName.trim() || undefined, day, nextDay: nextDay || undefined,
+      items: picked, otherName: other || undefined, day, nextDay: nextDay || undefined,
       product: product.trim() || undefined, lot: lot.trim() || undefined, clinic: clinic.trim() || undefined, vet: vet.trim() || undefined,
     };
     setBusy(true);
     setError(undefined);
     try {
-      // Same card line entered twice (same day, item and product) is not duplicated.
-      const what = item?.code ?? `outro:${entry.otherName}`;
+      // Same card line entered twice (same day, items and product) is not duplicated.
+      const what = [...picked.map((i) => i.code), ...(other ? [`outro:${other}`] : [])].join('+');
       const key = await recordKey([kind === 'vaccine' ? 'vacina' : 'antiparasitario', pet.id as string, day, what, entry.product ?? '']);
       const ifNoneExist = `identifier=${SYS.record}|${key}`;
       let result: 'sent' | 'queued';
@@ -67,16 +93,29 @@ export function CareForm({ pet, kind }: { pet: Patient; kind: 'vaccine' | 'paras
   return (
     <FlowShell title={labels.add} subtitle={petName(pet)}>
       <form className="flow-form" onSubmit={onSubmit}>
-        <label>
-          {labels.which}
-          <select value={code} onChange={(e) => setCode(e.target.value)} required>
-            <option value="" disabled>{t.food.choose}</option>
-            {items.map((i) => <option key={i.code} value={i.code}>{i.display}</option>)}
-            <option value={OTHER}>{labels.other}</option>
-          </select>
-        </label>
-        {code === OTHER && <label>{labels.otherName}<input value={otherName} onChange={(e) => setOtherName(e.target.value)} required /></label>}
-        <label>{labels.product}<input value={product} onChange={(e) => setProduct(e.target.value)} placeholder={labels.productPlaceholder} /></label>
+        {kind === 'parasite' && productField}
+        {kind === 'vaccine' ? (
+          <label>
+            {labels.which}
+            <select value={codes[0] ?? ''} onChange={(e) => setCodes([e.target.value])} required>
+              <option value="" disabled>{t.food.choose}</option>
+              {items.map((i) => <option key={i.code} value={i.code}>{i.display}</option>)}
+              <option value={OTHER}>{labels.other}</option>
+            </select>
+          </label>
+        ) : (
+          <fieldset className="options">
+            <legend>{labels.which}</legend>
+            {[...items.map((i) => ({ code: i.code, display: i.display })), { code: OTHER, display: labels.other }].map((i) => (
+              <label key={i.code} className="option">
+                <input type="checkbox" checked={codes.includes(i.code)} onChange={() => toggle(i.code)} />
+                <span>{i.display}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {codes.includes(OTHER) && <label>{labels.otherName}<input value={otherName} onChange={(e) => setOtherName(e.target.value)} required /></label>}
+        {kind === 'vaccine' && productField}
         <div className="two-cols">
           <label>{t.care.day}<input type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} required /></label>
           <label>{t.care.nextDay}<input type="date" value={nextDay} min={day} onChange={(e) => setNextDay(e.target.value)} /></label>

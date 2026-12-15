@@ -3,9 +3,9 @@
  * record keys must match so the app and the CLI never duplicate weigh-ins.
  * (Extract into a shared package once there is a third consumer.)
  */
-import type { Coding, Extension, Immunization, ImmunizationRecommendation, MedicationAdministration, MedicationStatement, Observation, ObservationComponent, Patient, Reference, RelatedPerson, Resource } from '@medplum/fhirtypes';
+import type { CodeableConcept, Coding, Extension, Immunization, ImmunizationRecommendation, MedicationAdministration, MedicationStatement, Observation, ObservationComponent, Patient, Reference, RelatedPerson, Resource } from '@medplum/fhirtypes';
 import { FOODS, type Flavor, type Food, type FoodType } from './foods';
-import { CARE_ITEMS, SPECIES_SNOMED, type CareItem, type Species } from './preventive';
+import { SPECIES_SNOMED, type CareItem, type Species } from './preventive';
 import { t } from './i18n';
 
 const NS = 'https://petproject.example/fhir';
@@ -319,11 +319,17 @@ function nextDoseExtension(day?: string): Extension[] {
 export const nextDoseDue = (r: Immunization | MedicationStatement): string | undefined =>
   r.extension?.find((e) => e.url === SYS.nextDoseDue)?.valueDateTime;
 
-export type CareEntry = { item?: CareItem; otherName?: string; day: string; nextDay?: string; product?: string; lot?: string; clinic?: string; vet?: string };
+/** `items`: one vaccine, or everything a single parasite-control product covers (e.g. worms + fleas). */
+export type CareEntry = { items: CareItem[]; otherName?: string; day: string; nextDay?: string; product?: string; lot?: string; clinic?: string; vet?: string };
 
-const careConcept = (e: CareEntry) => e.item
-  ? { coding: [{ system: SYS.catalog, code: e.item.code, display: e.item.display }], text: e.product ? `${e.item.display} (${e.product})` : e.item.display }
-  : { text: e.otherName ?? '?' };
+function careConcept(e: CareEntry): CodeableConcept {
+  if (!e.items.length) return { text: e.otherName ?? '?' };
+  const names = [...e.items.map((i) => i.display), ...(e.otherName ? [e.otherName] : [])].join(' + ');
+  return {
+    coding: e.items.map((i) => ({ system: SYS.catalog, code: i.code, display: i.display })),
+    text: e.product ? `${names} (${e.product})` : names,
+  };
+}
 
 export function newVaccination(pet: Reference<Patient>, e: CareEntry, key: string): Immunization {
   const when = dayTimestamp(e.day);
@@ -363,10 +369,10 @@ export function newParasiteControl(pet: Reference<Patient>, guardian: Reference<
     dateAsserted: localTimestamp(),
     category: { coding: [{ system: SYS.medicationUse, code: 'parasite-control', display: 'Antiparasitário' }] },
     ...(guardian ? { informationSource: guardian } : {}),
+    // With a catalog item the product is part of the text (careConcept).
+    ...(e.product && !e.items.length ? { note: [{ text: `Produto: ${e.product}` }] } : {}),
   } as MedicationStatement;
 }
-
-export const careItemByCode = (code?: string) => CARE_ITEMS.find((i) => i.code === code);
 
 // ---------- next dose as ImmunizationRecommendation (replaces the provisional extension on vaccines) ----------
 

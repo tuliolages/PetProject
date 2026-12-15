@@ -23,7 +23,8 @@ export const ITEMS: Item[] = [
   { code: 'teste-fiv', display: 'Teste FIV', category: 'teste', species: ['gato'] },
   { code: 'teste-felv', display: 'Teste FeLV', category: 'teste', species: ['gato'] },
   { code: 'vermifugo', display: 'Vermífugo', category: 'antiparasitario', species: ['gato', 'cao'] },
-  { code: 'antipulgas', display: 'Antipulgas / carrapatos', category: 'antiparasitario', species: ['gato', 'cao'] },
+  { code: 'antipulgas', display: 'Antipulgas', category: 'antiparasitario', species: ['gato', 'cao'] },
+  { code: 'anticarrapatos', display: 'Anticarrapatos', category: 'antiparasitario', species: ['gato', 'cao'] },
 ];
 
 export function concept(code: string, text?: string): CodeableConcept {

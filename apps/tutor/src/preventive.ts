@@ -19,7 +19,8 @@ export const CARE_ITEMS: CareItem[] = [
   { code: 'teste-fiv', display: 'Teste FIV', category: 'test', species: ['cat'] },
   { code: 'teste-felv', display: 'Teste FeLV', category: 'test', species: ['cat'] },
   { code: 'vermifugo', display: 'Vermífugo', category: 'parasite', species: ['cat', 'dog'] },
-  { code: 'antipulgas', display: 'Antipulgas / carrapatos', category: 'parasite', species: ['cat', 'dog'] },
+  { code: 'antipulgas', display: 'Antipulgas', category: 'parasite', species: ['cat', 'dog'] },
+  { code: 'anticarrapatos', display: 'Anticarrapatos', category: 'parasite', species: ['cat', 'dog'] },
 ];
 
 /** SNOMED species codes used on Patient (patient-animal extension) [verificar]. */

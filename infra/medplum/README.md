@@ -68,7 +68,7 @@ Toda data gravada é um timestamp completo (`2021-07-01T12:00:00-03:00`). Quando
 
 ## Próxima dose
 - **Vacinas:** um `ImmunizationRecommendation` por dose aplicada (`identifier` = `recordKey(['proxima-dose', <id da Immunization>])`), com `forecastStatus` `due`, `dateCriterion` LOINC 30980-7 (*Date vaccine due*) e `supportingImmunization` apontando para a dose. Mesmas tags de origem/canal da `Immunization`.
-- **Antiparasitários (`MedicationStatement`):** ainda usam a extensão provisória `next-dose-due`.
+- **Antiparasitários (`MedicationStatement`):** ainda usam a extensão provisória `next-dose-due`. Um produto que cobre mais de uma coisa (ex.: vermes + pulgas) é **um** registro com um `coding` por cobertura.
 - `npm run migrate-next-dose` migra as vacinas antigas (dry-run por padrão; reversível pelo histórico).
 
 ## Óbito

@@ -185,8 +185,8 @@ export const ptBR = {
       product: 'Produto / fabricante (opcional)', productPlaceholder: 'ex.: Felocell, Nobivac', pick: 'Escolha a vacina.',
     },
     parasite: {
-      add: 'Registrar antiparasitário', which: 'Tipo', other: '+ Outro…', otherName: 'Nome',
-      product: 'Produto (opcional)', productPlaceholder: 'ex.: Bravecto, Drontal, Revolution', pick: 'Escolha o tipo.',
+      add: 'Registrar antiparasitário', which: 'Protege contra o quê? (marque tudo que o produto cobre)', other: 'Outro…', otherName: 'Nome',
+      product: 'Produto (opcional)', productPlaceholder: 'ex.: Advocate, Bravecto, Drontal', pick: 'Marque pelo menos um tipo.',
     },
     day: 'Data da aplicação',
     nextDay: 'Próxima dose (opcional)',
